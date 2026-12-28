@@ -75,6 +75,7 @@ func TestStremioLiveChannelPlays(t *testing.T) {
 	}
 	if err = cfg.Update(func(c *config.Config) error {
 		c.SetupComplete = true
+		c.Server.FriendlyName = "Meu servidor"
 		c.Frontends = map[string]config.Frontend{"plex": {Enabled: false}}
 		c.Catalog.TMDBKey = "fixture"
 		c.Transcode.FFmpegPath = ff
@@ -155,15 +156,28 @@ func TestStremioLiveChannelPlays(t *testing.T) {
 		return body
 	}
 
-	if manifest := get("/manifest.json", 200); !bytes.Contains(manifest, []byte(`"ether-live"`)) {
-		t.Fatalf("manifest sem canais: %s", manifest)
+	manifest := get("/manifest.json", 200)
+	for _, want := range []string{`"ether-live"`, `"name":"Meu servidor"`, `"name":"Meu servidor Movies"`} {
+		if !bytes.Contains(manifest, []byte(want)) {
+			t.Fatalf("manifest sem %s: %s", want, manifest)
+		}
 	}
 	var list struct {
 		Metas []struct{ ID, Name, Description, Poster string }
 	}
-	body := get("/catalog/tv/ether-live.json", 200)
-	if err = json.Unmarshal(body, &list); err != nil || len(list.Metas) != 1 || list.Metas[0].Name != channel.Name || !strings.Contains(list.Metas[0].Description, title.Title) {
-		t.Fatalf("lista: %s %v", body, err)
+	var body []byte
+	// The new channel's schedule is built in the background.
+	for wait := time.Now().Add(45 * time.Second); ; time.Sleep(time.Second) {
+		body = get("/catalog/tv/ether-live.json", 200)
+		if err = json.Unmarshal(body, &list); err != nil || len(list.Metas) != 1 || list.Metas[0].Name != channel.Name {
+			t.Fatalf("lista: %s %v", body, err)
+		}
+		if strings.Contains(list.Metas[0].Description, title.Title) {
+			break
+		}
+		if time.Now().After(wait) {
+			t.Fatalf("canal sem programação: %s", body)
+		}
 	}
 	if list.Metas[0].Poster == "" {
 		t.Fatalf("canal sem logotipo: %s", body)
@@ -172,7 +186,7 @@ func TestStremioLiveChannelPlays(t *testing.T) {
 	get("/meta/tv/"+list.Metas[0].ID+".json", 200)
 	var offer struct{ Streams []struct{ Name, URL string } }
 	body = get("/stream/tv/"+list.Metas[0].ID+".json", 200)
-	if err = json.Unmarshal(body, &offer); err != nil || len(offer.Streams) != 2 || bytes.Contains(body, []byte(token)) {
+	if err = json.Unmarshal(body, &offer); err != nil || len(offer.Streams) != 2 || offer.Streams[0].Name != "Meu servidor" || bytes.Contains(body, []byte(token)) {
 		t.Fatalf("links: %s %v", body, err)
 	}
 	for _, stream := range offer.Streams {

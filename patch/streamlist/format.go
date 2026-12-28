@@ -239,7 +239,7 @@ func join(separator string, parts ...string) string {
 	return strings.Join(slices.DeleteFunc(parts, func(part string) bool { return part == "" }), separator)
 }
 
-func stream(v frontend.ReleaseVariant, url string) map[string]any {
+func stream(v frontend.ReleaseVariant, server, url string) map[string]any {
 	release, info := v.Release, v.Release.Info
 	full := releaseName(release)
 	text := withoutTitle(full, info.Title)
@@ -247,7 +247,7 @@ func stream(v frontend.ReleaseVariant, url string) map[string]any {
 	if info.Height > 0 {
 		res = fmt.Sprintf("%dp", info.Height)
 	}
-	name := join("\n", join(" ", res, languages(info, text)), "Ether")
+	name := join("\n", join(" ", res, languages(info, text)), server)
 	description := join("\n",
 		join(" · ", qualityName(info, text), matching(visualTags, text), sizeText(release.Size), ageText(release, time.Now())),
 		join(" · ", join(" ", matching(audioTags, text), info.Channels), info.Group),

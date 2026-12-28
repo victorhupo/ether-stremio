@@ -1,6 +1,6 @@
 # ether-stremio
 
-[Ether](https://github.com/braedonsaunders/ether) com algumas mudanças: no Stremio e em apps compatíveis, aparecem **todos os lançamentos aceitos pelo seu perfil de qualidade**, e não só o "Auto". Os **canais ao vivo** também aparecem. O resto do Ether fica igual.
+[Ether](https://github.com/braedonsaunders/ether) com algumas mudanças: no Stremio e em apps compatíveis, aparecem **todos os lançamentos aceitos pelo seu perfil de qualidade**, e não só o "Auto". Os **canais ao vivo** também aparecem. O nome do addon passa a ser o do servidor (Settings → Server). O resto do Ether fica igual.
 
 Projeto não oficial, sem vínculo com o autor do Ether. Não relate a ele problemas desta versão.
 

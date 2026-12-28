@@ -102,6 +102,23 @@ func readOptions() options {
 	return o
 }
 
+// ServerName is the name the owner gave the server.
+func ServerName(host *frontend.Host) string {
+	if host.Config == nil {
+		return frontend.AdvertisedName(nil)
+	}
+	return frontend.AdvertisedName(host.Config())
+}
+
+// CatalogName puts the server's name in the catalogues upstream calls
+// "Ether Movies" and "Ether Series". Library names belong to the owner.
+func CatalogName(host *frontend.Host, id, name string) string {
+	if rest, ok := strings.CutPrefix(name, "Ether "); ok && (id == "ether-movies" || id == "ether-series") {
+		return ServerName(host) + " " + rest
+	}
+	return name
+}
+
 // Streams returns one stream for each release the viewer's profile accepts.
 // link turns an issued playback path into the address the app opens. Any
 // failure returns no extra streams, so the automatic one always stays.
@@ -143,6 +160,7 @@ func Streams(ctx context.Context, host *frontend.Host, credential string, plan f
 		return nil
 	}
 	recorder, _ := host.VersionHandles.(frontend.VersionOfferRecorder)
+	server := ServerName(host)
 	out := make([]any, 0, len(choices))
 	for _, v := range choices {
 		handle := issued[v.Release.ID]
@@ -164,7 +182,7 @@ func Streams(ctx context.Context, host *frontend.Host, credential string, plan f
 			continue
 		}
 		if url, ok := link(path); ok {
-			out = append(out, stream(v, url))
+			out = append(out, stream(v, server, url))
 		}
 	}
 	return out

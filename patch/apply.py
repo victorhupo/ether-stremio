@@ -12,8 +12,6 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 STREAM = "internal/frontends/stremio/stream.go"
 MANIFEST = "internal/frontends/stremio/frontend.go"
-CATALOG = "internal/frontends/stremio/catalog.go"
-META = "internal/frontends/stremio/meta.go"
 SEARCH = "internal/newznab/client.go"
 EDITS = [
     (
@@ -31,43 +29,44 @@ EDITS = [
         '\twriteJSON(w, map[string]any{"streams": streams})\n',
     ),
     (
-        STREAM,
-        '\trawID := strings.TrimSuffix(raw, ".json")\n',
-        '\trawID := strings.TrimSuffix(raw, ".json")\n'
-        '\tif channel, ok := liveChannelID(typ, rawID); ok {\n'
-        '\t\ti.liveStream(w, r, credential, viewer, channel)\n'
-        '\t\treturn\n'
-        '\t}\n',
-    ),
-    (
-        META,
-        '\trawID := strings.TrimSuffix(raw, ".json")\n',
-        '\trawID := strings.TrimSuffix(raw, ".json")\n'
-        '\tif channel, ok := liveChannelID(typ, rawID); ok {\n'
-        '\t\ti.liveDetail(w, r, credential, viewer, channel)\n'
-        '\t\treturn\n'
-        '\t}\n',
+        MANIFEST,
+        '\t"github.com/braedonsaunders/ether/internal/frontend/kit/reqmemo"\n',
+        '\t"github.com/braedonsaunders/ether/internal/frontend/kit/livechannels"\n'
+        '\t"github.com/braedonsaunders/ether/internal/frontend/kit/reqmemo"\n',
     ),
     (
         MANIFEST,
+        '\t"github.com/braedonsaunders/ether/internal/frontend/kit/route"\n',
+        '\t"github.com/braedonsaunders/ether/internal/frontend/kit/route"\n'
+        '\t"github.com/braedonsaunders/ether/internal/frontend/kit/streamlist"\n',
+    ),
+    (
+        MANIFEST,
+        '"name": catalog.name, "extra"',
+        '"name": streamlist.CatalogName(&i.host, catalog.id, catalog.name), "extra"',
+    ),
+    (
+        MANIFEST,
+        '"version": "1.0.0", "name": "Ether",\n',
+        '"version": "1.0.0", "name": streamlist.ServerName(&i.host),\n',
+    ),
+    (
+        STREAM,
+        'map[string]any{"name": "Ether", "url": streamURL}',
+        'map[string]any{"name": streamlist.ServerName(&i.host), "url": streamURL}',
+    ),
+    *[
+        (
+            MANIFEST,
+            f'http.HandlerFunc(i.{name}))',
+            f'livechannels.Handler(&i.host, i.imageBase, deviceFor, streamClient, i.observeClient, i.{name}))',
+        )
+        for name in ("catalog", "meta", "stream")
+    ],
+    (
+        MANIFEST,
         '\tcatalogs = append(catalogs, collections...)\n',
-        '\tcatalogs = append(catalogs, collections...)\n'
-        '\tcatalogs = append(catalogs, i.liveCatalogs(r, viewer)...)\n',
-    ),
-    (
-        CATALOG,
-        '\tif !allowed {\n',
-        '\tlive := typ == liveType && catalogID == liveCatalogID\n'
-        '\tif !allowed && !live {\n',
-    ),
-    (
-        CATALOG,
-        '\tif genre := extra.Get("genre"); genre != "" {\n',
-        '\tif live {\n'
-        '\t\ti.liveCatalog(w, r, credential, viewer, extra, q.Offset)\n'
-        '\t\treturn\n'
-        '\t}\n'
-        '\tif genre := extra.Get("genre"); genre != "" {\n',
+        '\tcatalogs = append(append(catalogs, collections...), livechannels.Catalogs(&i.host, r, viewer)...)\n',
     ),
     (
         SEARCH,
@@ -87,7 +86,7 @@ EDITS = [
 ]
 COPIES = [
     ("app/stremio_live_playback_test.go", "internal/app/stremio_live_playback_test.go"),
-    ("stremio/live.go", "internal/frontends/stremio/live.go"),
+    ("livechannels/livechannels.go", "internal/frontend/kit/livechannels/livechannels.go"),
     ("stremio/live_test.go", "internal/frontends/stremio/live_test.go"),
     ("newznab/season_packs.go", "internal/newznab/season_packs.go"),
     ("newznab/season_packs_test.go", "internal/newznab/season_packs_test.go"),

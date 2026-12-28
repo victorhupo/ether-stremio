@@ -2,6 +2,7 @@ package stremio
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,6 +45,7 @@ func liveFixture(t *testing.T, live frontend.LiveTV) (func(path string, headers 
 	}}
 	host.ClientIP = func(*http.Request) (netip.Addr, bool) { return netip.MustParseAddr("192.168.1.7"), true }
 	host.SecurePortalURL = func(context.Context, *http.Request) (string, error) { return "https://ether.example/ether/me", nil }
+	host.Config = func() frontend.Settings { return frontend.Settings{"serverName": "Meu servidor"} }
 	inst, err := (Frontend{}).Mount(context.Background(), host)
 	if err != nil {
 		t.Fatal(err)
@@ -102,7 +104,7 @@ func decodeLive(t *testing.T, code int, body string) liveMetas {
 func TestLiveChannelsAreListedAndPlayable(t *testing.T) {
 	get, lazy := liveFixture(t, liveLineup())
 	code, manifest := get("manifest.json")
-	if code != http.StatusOK || !strings.Contains(manifest, `"id":"ether-live"`) || !strings.Contains(manifest, `["Meus canais","Jornalismo"]`) {
+	if code != http.StatusOK || !strings.Contains(manifest, `"id":"ether-live"`) || !strings.Contains(manifest, `"name":"Meu servidor"`) || !strings.Contains(manifest, `["Meus canais","Jornalismo"]`) {
 		t.Fatalf("manifest %d: %s", code, manifest)
 	}
 
@@ -133,6 +135,9 @@ func TestLiveChannelsAreListedAndPlayable(t *testing.T) {
 		code, body = get("stream/tv/"+list[0].ID+".json", tc.headers...)
 		var links []string
 		for _, stream := range decodeLive(t, code, body).Streams {
+			if !strings.HasPrefix(stream.Name, "Meu servidor") {
+				t.Fatalf("%s: nome %q", tc.name, stream.Name)
+			}
 			links = append(links, stream.URL)
 		}
 		if !slices.Equal(links, tc.want) || strings.Contains(body, "grant") {
@@ -178,7 +183,8 @@ func TestLiveChannelFilters(t *testing.T) {
 
 func TestLiveChannelsRespectAccess(t *testing.T) {
 	get, lazy := liveFixture(t, liveLineup())
-	for _, id := range []string{liveMetaID("locked"), liveMetaID("outro"), liveIDPrefix, liveIDPrefix + "!!"} {
+	channel := func(id string) string { return "ether:live:" + base64.RawURLEncoding.EncodeToString([]byte(id)) }
+	for _, id := range []string{channel("locked"), channel("outro"), channel(""), "ether:live:!!"} {
 		for _, resource := range []string{"meta/tv/", "stream/tv/"} {
 			if code, body := get(resource + id + ".json"); code != http.StatusNotFound {
 				t.Fatalf("%s%s: %d %s", resource, id, code, body)

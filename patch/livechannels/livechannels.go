@@ -1,27 +1,121 @@
-package stremio
+// Package livechannels lists the viewer's Live TV channels in the Stremio addon.
+package livechannels
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/braedonsaunders/ether/internal/frontend"
 	"github.com/braedonsaunders/ether/internal/frontend/kit/caps"
+	"github.com/braedonsaunders/ether/internal/frontend/kit/streamlist"
 )
 
 // Live TV reuses the viewer-filtered lineup every other app gets. Access is
 // checked again by the broker when a channel is opened.
 const (
-	liveType      = "tv"
-	liveCatalogID = "ether-live"
-	liveIDPrefix  = catalogKeyPrefix + "live:"
+	protocol       = "stremio"
+	liveType       = "tv"
+	liveCatalogID  = "ether-live"
+	liveIDPrefix   = "ether:live:"
+	catalogWindow  = 100
+	maxCatalogSkip = 10000
+	maxGroups      = 100
 )
+
+type instance struct {
+	host   *frontend.Host
+	base   func(*http.Request) *url.URL
+	device func(string) frontend.Device
+	client func(*http.Request) (product, platform string)
+}
+
+// Catalogs is the manifest entry for the viewer's channels, if there are any.
+func Catalogs(host *frontend.Host, r *http.Request, viewer *frontend.Viewer) []any {
+	return (&instance{host: host}).liveCatalogs(r, viewer)
+}
+
+// Handler answers the addon's channel requests and leaves the rest to next.
+// base is the image URL the addon is reached at, device identifies the install
+// link, and client reads the player from the request.
+func Handler(host *frontend.Host, base func(*http.Request) *url.URL, device func(string) frontend.Device, client func(*http.Request) (product, platform string), seen func(*http.Request, string, *frontend.Viewer), next http.HandlerFunc) http.Handler {
+	i := &instance{host: host, base: base, device: device, client: client}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		resource, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/"), r.PathValue("credential")+"/"), "/")
+		id := strings.TrimSuffix(r.PathValue("id"), ".json")
+		channel, named := liveChannelID(r.PathValue("type"), id)
+		if !named && (resource != "catalog" || r.PathValue("type") != liveType || id != liveCatalogID) {
+			next(w, r)
+			return
+		}
+		credential := r.PathValue("credential")
+		viewer, err := host.Identity.Resolve(r.Context(), credential)
+		if err != nil || viewer == nil {
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+		seen(r, credential, viewer)
+		switch {
+		case !strings.HasSuffix(r.URL.Path, ".json"):
+			http.NotFound(w, r)
+		case !named:
+			i.liveCatalog(w, r, credential, viewer)
+		case resource == "meta":
+			i.liveDetail(w, r, credential, viewer, channel)
+		case resource == "stream":
+			i.liveStream(w, r, credential, viewer, channel)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// catalogExtras reads the options from the escaped path, so punctuation in a
+// group name is not taken for a separator.
+func catalogExtras(r *http.Request) (url.Values, int, error) {
+	extra := r.URL.Query()
+	if r.PathValue("extra") != "" {
+		path := strings.TrimSuffix(r.URL.EscapedPath(), ".json")
+		var err error
+		if extra, err = url.ParseQuery(path[strings.LastIndex(path, "/")+1:]); err != nil {
+			return nil, 0, err
+		}
+	}
+	skip := 0
+	if raw := extra.Get("skip"); raw != "" {
+		var err error
+		if skip, err = strconv.Atoi(raw); err != nil || skip < 0 || skip > maxCatalogSkip {
+			return nil, 0, errors.New("invalid skip")
+		}
+	}
+	return extra, skip, nil
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	body, err := json.Marshal(v)
+	if err != nil {
+		http.Error(w, "Unavailable", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(append(body, '\n'))
+}
+
+func writeLookupError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, frontend.ErrNotFound) || errors.Is(err, frontend.ErrUnauthorized) {
+		http.NotFound(w, r)
+		return
+	}
+	http.Error(w, "Unavailable", http.StatusServiceUnavailable)
+}
 
 func liveMetaID(channelID string) string {
 	return liveIDPrefix + base64.RawURLEncoding.EncodeToString([]byte(channelID))
@@ -42,7 +136,7 @@ func (i *instance) liveChannels(r *http.Request, viewer *frontend.Viewer) ([]fro
 	if live == nil || !live.Enabled() || !live.VisibleTo(r.Context(), viewer) {
 		return nil, nil
 	}
-	channels, err := live.Channels(frontend.WithLiveApp(r.Context(), "stremio"), viewer)
+	channels, err := live.Channels(frontend.WithLiveApp(r.Context(), protocol), viewer)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +176,7 @@ func liveGroups(channel frontend.LiveChannel) []string {
 func (i *instance) liveCatalogs(r *http.Request, viewer *frontend.Viewer) []any {
 	channels, err := i.liveChannels(r, viewer)
 	if err != nil {
-		slog.Warn("read live channels", "component", "stremio", "err", err)
+		slog.Warn("read live channels", "component", protocol, "err", err)
 	}
 	if len(channels) == 0 {
 		return nil
@@ -92,7 +186,7 @@ func (i *instance) liveCatalogs(r *http.Request, viewer *frontend.Viewer) []any 
 	seen := map[string]bool{}
 	for _, channel := range channels {
 		for _, name := range liveGroups(channel) {
-			if !seen[name] && len(groups) < maxGenreOptions {
+			if !seen[name] && len(groups) < maxGroups {
 				seen[name] = true
 				groups = append(groups, name)
 			}
@@ -104,7 +198,12 @@ func (i *instance) liveCatalogs(r *http.Request, viewer *frontend.Viewer) []any 
 	return []any{map[string]any{"type": liveType, "id": liveCatalogID, "name": "Canais ao vivo", "extra": extras}}
 }
 
-func (i *instance) liveCatalog(w http.ResponseWriter, r *http.Request, credential string, viewer *frontend.Viewer, extra url.Values, skip int) {
+func (i *instance) liveCatalog(w http.ResponseWriter, r *http.Request, credential string, viewer *frontend.Viewer) {
+	extra, skip, err := catalogExtras(r)
+	if err != nil {
+		http.Error(w, "Bad Request", http.StatusBadRequest)
+		return
+	}
 	channels, err := i.liveChannels(r, viewer)
 	if err != nil {
 		http.Error(w, "Unavailable", http.StatusServiceUnavailable)
@@ -128,7 +227,7 @@ func (i *instance) liveCatalog(w http.ResponseWriter, r *http.Request, credentia
 func (i *instance) liveDetail(w http.ResponseWriter, r *http.Request, credential string, viewer *frontend.Viewer, id string) {
 	channel, err := i.liveChannel(r, viewer, id)
 	if err != nil {
-		writeMetaLookupError(w, r, err)
+		writeLookupError(w, r, err)
 		return
 	}
 	airing := i.liveAiring(r, credential, viewer, []frontend.LiveChannel{channel}, 6*time.Hour)
@@ -138,7 +237,7 @@ func (i *instance) liveDetail(w http.ResponseWriter, r *http.Request, credential
 }
 
 // liveAiring reads what is on, and what follows within ahead. The guide is
-// optional: without it a channel is still listed and playable.
+// optional: a channel whose schedule is still being built is listed without it.
 func (i *instance) liveAiring(r *http.Request, credential string, viewer *frontend.Viewer, channels []frontend.LiveChannel, ahead time.Duration) map[string][]frontend.LiveProgramme {
 	out := map[string][]frontend.LiveProgramme{}
 	if len(channels) == 0 {
@@ -149,10 +248,10 @@ func (i *instance) liveAiring(r *http.Request, credential string, viewer *fronte
 		ids = append(ids, channel.ID)
 	}
 	now := time.Now().UTC()
-	programmes, err := i.host.LiveTV.Guide(frontend.WithLiveApp(r.Context(), "stremio"), viewer, frontend.LiveGuideQuery{
-		Device: deviceFor(credential), Channels: ids, From: now, Until: now.Add(ahead), SkipImages: true})
+	programmes, err := i.host.LiveTV.Guide(frontend.WithGuideInTime(frontend.WithLiveApp(r.Context(), protocol)), viewer, frontend.LiveGuideQuery{
+		Device: i.device(credential), Channels: ids, From: now, Until: now.Add(ahead), SkipImages: true})
 	if err != nil {
-		slog.Warn("read live guide", "component", "stremio", "err", err)
+		slog.Warn("read live guide", "component", protocol, "err", err)
 		return out
 	}
 	for _, programme := range programmes {
@@ -222,12 +321,12 @@ func (i *instance) prepareLiveLogos(r *http.Request, credential string, channels
 }
 
 func (i *instance) liveLogo(r *http.Request, credential string, channel frontend.LiveChannel) string {
-	base := i.imageBase(r)
+	base := i.base(r)
 	if base == nil || i.host.ImageGrants == nil || len(channel.Images) == 0 {
 		return ""
 	}
 	secret, err := i.host.ImageGrants.Issue(r.Context(), frontend.ImageGrantRequest{
-		Credential: credential, Device: deviceFor(credential), Channel: channel.ID, Image: channel.Images[0]})
+		Credential: credential, Device: i.device(credential), Channel: channel.ID, Image: channel.Images[0]})
 	if err != nil {
 		return ""
 	}
@@ -256,20 +355,24 @@ func (i *instance) liveMeta(r *http.Request, credential string, channel frontend
 func (i *instance) liveStream(w http.ResponseWriter, r *http.Request, credential string, viewer *frontend.Viewer, id string) {
 	channel, err := i.liveChannel(r, viewer, id)
 	if err != nil {
-		writeMetaLookupError(w, r, err)
+		writeLookupError(w, r, err)
+		return
+	}
+	if i.host.LazyStreams == nil || i.host.Capabilities == nil || i.host.ClientIP == nil {
+		http.Error(w, "Unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	ip, ok := i.host.ClientIP(r)
-	base := i.imageBase(r)
+	base := i.base(r)
 	if !ok || base == nil {
 		http.Error(w, "Unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	ctx := frontend.WithClientIP(r.Context(), ip)
-	device := deviceFor(credential)
-	product, platform := streamClient(r)
+	device := i.device(credential)
+	product, platform := i.client(r)
 	web := platform == "Web"
-	declaration := caps.DeviceInfo{Protocol: "stremio", ClientID: device.ID, Product: product, Platform: platform}
+	declaration := caps.DeviceInfo{Protocol: protocol, ClientID: device.ID, Product: product, Platform: platform}
 	if web {
 		declaration.VideoCodecs = []string{"h264"}
 		declaration.AudioCodecs = []string{"aac"}
@@ -280,20 +383,17 @@ func (i *instance) liveStream(w http.ResponseWriter, r *http.Request, credential
 		return
 	}
 	profile.Client.HLSContainers = []string{"mpegts"}
-	playlist, err := i.host.LazyStreams.Issue(ctx, credential, frontend.PlanRequest{Viewer: viewer, Device: device, Protocol: "stremio", Channel: channel.ID,
+	playlist, err := i.host.LazyStreams.Issue(ctx, credential, frontend.PlanRequest{Viewer: viewer, Device: device, Protocol: protocol, Channel: channel.ID,
 		Caps: profile.Client, Intent: frontend.PlayIntent{Options: frontend.DecideOptions{DirectPlay: true, DirectStream: true}}})
 	if err != nil {
-		if errors.Is(err, frontend.ErrNotFound) || errors.Is(err, frontend.ErrUnauthorized) {
-			http.NotFound(w, r)
-			return
-		}
-		http.Error(w, "Unavailable", http.StatusServiceUnavailable)
+		writeLookupError(w, r, err)
 		return
 	}
 	description := channel.Name
 	if text := airingText(i.liveAiring(r, credential, viewer, []frontend.LiveChannel{channel}, time.Minute)[channel.ID]); text != "" {
 		description += "\n" + text
 	}
+	server := streamlist.ServerName(i.host)
 	streams := []any{}
 	add := func(name, path string) {
 		if link, ok := frontend.LazyStreamURL(*base, strings.TrimSuffix(base.Path, "/image/"), path); ok {
@@ -301,10 +401,10 @@ func (i *instance) liveStream(w http.ResponseWriter, r *http.Request, credential
 		}
 	}
 	if continuous, ok := strings.CutSuffix(playlist, "index.m3u8"); ok && !web {
-		add("Ether", continuous+"stream.ts")
-		add("Ether\nHLS", playlist)
+		add(server, continuous+"stream.ts")
+		add(server+"\nHLS", playlist)
 	} else {
-		add("Ether", playlist)
+		add(server, playlist)
 	}
 	writeJSON(w, map[string]any{"streams": streams})
 }

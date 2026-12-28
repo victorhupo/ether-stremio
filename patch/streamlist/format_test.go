@@ -13,7 +13,7 @@ func text(t *testing.T, name string, size int64, age time.Duration) (string, str
 	t.Helper()
 	out := stream(frontend.ReleaseVariant{Release: core.Release{
 		ID: "a", Name: name, Size: size, PubDate: time.Now().Add(-age), Info: releaseparse.Parse(name),
-	}}, "u")
+	}}, "Ether", "u")
 	return out["name"].(string), out["description"].(string)
 }
 
@@ -74,7 +74,7 @@ func TestLanguagesDoNotRepeat(t *testing.T) {
 }
 
 func TestMissingDetailsLeaveNoSeparators(t *testing.T) {
-	out := stream(frontend.ReleaseVariant{Release: core.Release{ID: "a", Name: "Movie"}}, "u")
+	out := stream(frontend.ReleaseVariant{Release: core.Release{ID: "a", Name: "Movie"}}, "Ether", "u")
 	if out["name"] != "Ether" || out["description"] != "Movie" {
 		t.Errorf("got %q %q", out["name"], out["description"])
 	}
