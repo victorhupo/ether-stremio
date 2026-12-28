@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/braedonsaunders/ether/internal/config"
 	"github.com/braedonsaunders/ether/internal/core"
@@ -30,16 +32,19 @@ func TestCompleteListIncludesSeasonPacks(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
 		complete     bool
+		env          string
 		byName, byID []string
 		want         string
 		hits         int32
 	}{
-		{"keyword query", true, []string{other, pack}, nil, episode + "," + pack, 2},
-		{"id query", true, []string{other}, []string{episode, other, pack}, episode + "," + pack, 3},
-		{"no pack", true, nil, []string{episode, other}, episode, 3},
-		{"other searches", false, []string{pack}, []string{pack}, episode, 1},
+		{"keyword query", true, "", []string{other, pack}, nil, episode + "," + pack, 2},
+		{"id query", true, "", []string{other}, []string{episode, other, pack}, episode + "," + pack, 3},
+		{"no pack", true, "", nil, []string{episode, other}, episode, 3},
+		{"every search", false, "1", []string{pack}, nil, episode + "," + pack, 2},
+		{"other searches", false, "", []string{pack}, []string{pack}, episode, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(SeasonPacksEnv, tc.env)
 			var hits atomic.Int32
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				q := r.URL.Query()
@@ -84,5 +89,52 @@ func TestCompleteListIncludesSeasonPacks(t *testing.T) {
 				t.Fatalf("%d requests, want %d", hits.Load(), tc.hits)
 			}
 		})
+	}
+}
+
+// Playback starts with the first releases that arrive, so a loose episode
+// must not arrive before a pack, and must not wait for a slow one forever.
+func TestLooseEpisodesArriveWithTheSeasonPacks(t *testing.T) {
+	t.Setenv(SeasonPacksEnv, "1")
+	wait := seasonPackWait
+	defer func() { seasonPackWait = wait }()
+	loose := core.Release{ID: "loose"}
+	pack := core.Release{ID: "pack", Info: core.ReleaseInfo{FullSeason: true}}
+	cl := New(config.Indexer{ID: "idx", Name: "idx", URL: "http://example.invalid", Protocol: "usenet", Enabled: true}, nil, Options{})
+	req := core.SearchRequest{Type: core.TypeEpisode, Title: "Sample Show", Season: 1, Episode: 2}
+	for _, slow := range []bool{false, true} {
+		seasonPackWait = 10 * time.Second
+		if slow {
+			seasonPackWait = 20 * time.Millisecond
+		}
+		var arrived []string
+		ctx := context.WithValue(t.Context(), searchArrivalKey{}, func(rows []core.Release) {
+			for _, r := range rows {
+				arrived = append(arrived, r.ID)
+			}
+		})
+		answer := make(chan struct{})
+		ctx, packs := cl.startSeasonPacks(ctx, req, []url.Values{{"q": {"Sample Show S01"}}}, func(context.Context, url.Values) ([]core.Release, error) {
+			<-answer
+			return []core.Release{pack}, nil
+		})
+		ctx.Value(searchArrivalKey{}).(func([]core.Release))([]core.Release{loose})
+		if len(arrived) != 0 {
+			t.Fatalf("slow %v: %v arrived before the packs", slow, arrived)
+		}
+		if !slow {
+			close(answer)
+		}
+		want := 2
+		if slow {
+			want = 1
+		}
+		if rows := packs.join(ctx, []core.Release{loose}); len(rows) != want || len(arrived) != want {
+			t.Fatalf("slow %v: joined %d, arrived %v", slow, len(rows), arrived)
+		}
+		if slow {
+			close(answer)
+		}
+		<-packs.done
 	}
 }

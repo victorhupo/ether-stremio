@@ -29,12 +29,18 @@ EDITS = [
     ),
     (
         SEARCH,
+        '\tconfirmCatMode := func() {\n',
+        '\tsearchCtx, packs := c.startSeasonPacks(searchCtx, req, attempts[min(primaryCount, len(attempts)):], func(ctx context.Context, query url.Values) ([]core.Release, error) {\n'
+        '\t\treturn c.doSearch(ctx, query, id, media)\n'
+        '\t})\n'
+        '\tdefer packs.release()\n'
+        '\tconfirmCatMode := func() {\n',
+    ),
+    (
+        SEARCH,
         '\tif len(results) > 0 {\n\t\tconfirmCatMode()\n\t\tif firstErr == nil {\n\t\t\tc.cachePut(ctx, key, results)\n',
-        '\tif len(results) > 0 {\n\t\tconfirmCatMode()\n\t\tif firstErr == nil {\n'
-        '\t\t\tresults = c.withSeasonPacks(ctx, req, attempts[primaryCount:], results, func(query url.Values) ([]core.Release, error) {\n'
-        '\t\t\t\treturn c.doSearch(searchCtx, query, id, media)\n'
-        '\t\t\t})\n'
-        '\t\t\tc.cachePut(ctx, key, results)\n',
+        '\tresults = packs.join(ctx, results)\n'
+        '\tif len(results) > 0 {\n\t\tconfirmCatMode()\n\t\tif firstErr == nil {\n\t\t\tc.cachePut(ctx, key, results)\n',
     ),
 ]
 COPIES = [
