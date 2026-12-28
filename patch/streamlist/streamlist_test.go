@@ -37,6 +37,9 @@ func (f *fakeEditions) ReleaseChoices(ctx context.Context, req frontend.ResolveR
 		return f.stored, nil
 	}
 	f.searches++
+	if !core.CompleteDetailSearch(ctx) {
+		return nil, errors.New("the search leaves out season packs")
+	}
 	if f.search == nil {
 		return nil, errors.New("unexpected search")
 	}

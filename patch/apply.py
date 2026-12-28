@@ -1,4 +1,4 @@
-"""Aplica a lista de lançamentos do Stremio sobre o código oficial do Ether.
+"""Aplica a lista de lançamentos e a busca de packs sobre o código oficial do Ether.
 
 Uso: python patch/apply.py <pasta do código do Ether>
 
@@ -11,21 +11,35 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 STREAM = "internal/frontends/stremio/stream.go"
+SEARCH = "internal/newznab/client.go"
 EDITS = [
     (
+        STREAM,
         '\t"github.com/braedonsaunders/ether/internal/frontend/kit/mediasafety"\n',
         '\t"github.com/braedonsaunders/ether/internal/frontend/kit/mediasafety"\n'
         '\t"github.com/braedonsaunders/ether/internal/frontend/kit/streamlist"\n',
     ),
     (
+        STREAM,
         '\twriteJSON(w, map[string]any{"streams": []any{stream}})\n',
         '\tstreams := append([]any{stream}, streamlist.Streams(ctx, &i.host, credential, plan, web, func(path string) (string, bool) {\n'
         '\t\treturn frontend.LazyStreamURL(*base, strings.TrimSuffix(base.Path, "/image/"), path)\n'
         '\t})...)\n'
         '\twriteJSON(w, map[string]any{"streams": streams})\n',
     ),
+    (
+        SEARCH,
+        '\tif len(results) > 0 {\n\t\tconfirmCatMode()\n\t\tif firstErr == nil {\n\t\t\tc.cachePut(ctx, key, results)\n',
+        '\tif len(results) > 0 {\n\t\tconfirmCatMode()\n\t\tif firstErr == nil {\n'
+        '\t\t\tresults = c.withSeasonPacks(ctx, req, attempts[primaryCount:], results, func(query url.Values) ([]core.Release, error) {\n'
+        '\t\t\t\treturn c.doSearch(searchCtx, query, id, media)\n'
+        '\t\t\t})\n'
+        '\t\t\tc.cachePut(ctx, key, results)\n',
+    ),
 ]
 COPIES = [
+    ("newznab/season_packs.go", "internal/newznab/season_packs.go"),
+    ("newznab/season_packs_test.go", "internal/newznab/season_packs_test.go"),
     ("streamlist/streamlist.go", "internal/frontend/kit/streamlist/streamlist.go"),
     ("streamlist/format.go", "internal/frontend/kit/streamlist/format.go"),
     ("streamlist/format_test.go", "internal/frontend/kit/streamlist/format_test.go"),
@@ -36,20 +50,21 @@ COPIES = [
 
 def main() -> None:
     root = pathlib.Path(sys.argv[1])
-    target = root / STREAM
-    text = target.read_bytes().decode("utf-8")
-    for old, new in EDITS:
+    texts = {}
+    for name, old, new in EDITS:
+        text = texts.get(name) or (root / name).read_bytes().decode("utf-8")
         found = text.count(old)
         if found != 1:
-            sys.exit(f"ERRO: o Ether mudou {STREAM}; trecho encontrado {found} vezes:\n{old}")
-        text = text.replace(old, new)
+            sys.exit(f"ERRO: o Ether mudou {name}; trecho encontrado {found} vezes:\n{old}")
+        texts[name] = text.replace(old, new)
     for source, dest in COPIES:
         if (root / dest).exists():
             sys.exit(f"ERRO: {dest} já existe no código oficial")
     for source, dest in COPIES:
         (root / dest).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(HERE / source, root / dest)
-    target.write_bytes(text.encode("utf-8"))
+    for name, text in texts.items():
+        (root / name).write_bytes(text.encode("utf-8"))
     print("Mudança aplicada.")
 
 

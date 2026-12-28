@@ -43,6 +43,10 @@ Português aparece sempre com a bandeira do Brasil. Para mudar o formato, edite 
 
 Ao abrir um título que ainda não foi buscado, o Ether faz uma busca e a lista espera até 18 segundos por ela. Se demorar mais, a busca continua e a lista aparece na próxima vez que você abrir. Cada título é buscado no máximo uma vez a cada 10 minutos, dentro da parte da cota diária que o Ether reserva para páginas de detalhes (15%).
 
+## Packs de temporada
+
+O Ether toca um episódio de dentro do pack, mas só procura packs quando não acha nenhum episódio avulso. Nesta versão, a busca da lista também pede os packs da temporada, com até duas consultas a mais por episódio nos indexadores Usenet. Na lista, o tamanho de um pack é o da temporada inteira.
+
 ## Atualizações
 
 Duas vezes por dia, a automação confere se saiu uma versão estável do Ether, aplica a mudança, roda os testes e gera a imagem. Se a mudança não encaixar ou algum teste falhar, `latest` continua na última versão que funcionou. O histórico fica em [VERSOES.md](VERSOES.md).

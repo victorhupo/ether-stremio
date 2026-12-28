@@ -66,6 +66,8 @@ jobs:
             pacotes: ./internal/frontend ./internal/frontend/kit/... ./internal/frontends/stremio/...
           - nome: reproducao
             pacotes: ./internal/sessions/...
+          - nome: busca
+            pacotes: ./internal/newznab/...
     name: testes (${{ matrix.nome }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,7 +87,7 @@ jobs:
       - name: Formatação
         working-directory: ether
         run: |
-          out=$(gofmt -l internal/frontend/kit/streamlist internal/frontends/stremio internal/sessions/stremio_release_list_test.go)
+          out=$(gofmt -l internal/frontend/kit/streamlist internal/frontends/stremio internal/sessions/stremio_release_list_test.go internal/newznab/client.go internal/newznab/season_packs.go internal/newznab/season_packs_test.go)
           [ -z "$out" ] || { gofmt -d $out; exit 1; }
       - name: Testes
         working-directory: ether

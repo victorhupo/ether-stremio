@@ -34,8 +34,9 @@ const (
 
 // Ether's background refill reuses known answers and never asks an indexer,
 // so a title nobody searched before would list nothing. The list therefore
-// runs one viewer search for it. Ether charges that search to the share of
-// the daily limit it keeps for detail pages.
+// runs one viewer search for it, a complete one that includes season packs.
+// Ether charges that search to the share of the daily limit it keeps for
+// detail pages.
 var (
 	waitEmpty   = 18 * time.Second
 	waitPartial = 5 * time.Second
@@ -206,7 +207,7 @@ func search(ctx context.Context, source frontend.ReleaseChoiceSource, req fronte
 		defer close(f.done)
 		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), searchTimeout)
 		defer cancel()
-		list, err := source.ReleaseChoices(sctx, req, true)
+		list, err := source.ReleaseChoices(core.WithCompleteDetailSearch(sctx), req, true)
 		if err != nil {
 			slog.Warn("release search failed", "component", "stremio", "title_key", title.Key, "err", err)
 		}
