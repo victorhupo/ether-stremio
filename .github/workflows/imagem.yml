@@ -1,0 +1,185 @@
+name: Gerar imagem
+
+on:
+  schedule:
+    - cron: "17 5,17 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["patch/**", "Dockerfile", ".github/workflows/imagem.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: imagem
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: braedonsaunders/ether
+  IMAGE: ghcr.io/${{ github.repository_owner }}/ether-stremio
+
+jobs:
+  versao:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      build: ${{ steps.v.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release=$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)
+          [[ "$release" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Versão inesperada: $release"; exit 1; }
+          patch=$(find patch Dockerfile .github/workflows/imagem.yml -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-8)
+          version=${release#v}
+          tag="$version-$patch"
+          build=true
+          if docker manifest inspect "$IMAGE:$tag" >/dev/null 2>&1; then build=false; fi
+          echo "Ether $version, imagem $tag, gerar: $build"
+          { echo "version=$version"; echo "tag=$tag"; echo "build=$build"; } >> "$GITHUB_OUTPUT"
+
+  testes:
+    needs: versao
+    if: needs.versao.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: stremio
+            pacotes: ./internal/frontend ./internal/frontend/kit/... ./internal/frontends/stremio/...
+          - nome: reproducao
+            pacotes: ./internal/sessions/...
+    name: testes (${{ matrix.nome }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.UPSTREAM }}
+          ref: v${{ needs.versao.outputs.version }}
+          path: ether
+          persist-credentials: false
+      - run: python3 patch/apply.py ether
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ether/go.mod
+          cache-dependency-path: ether/go.sum
+      - name: Formatação
+        working-directory: ether
+        run: |
+          out=$(gofmt -l internal/frontend/kit/streamlist internal/frontends/stremio internal/sessions/stremio_release_list_test.go)
+          [ -z "$out" ] || { gofmt -d $out; exit 1; }
+      - name: Testes
+        working-directory: ether
+        env:
+          GOEXPERIMENT: simd
+          PACOTES: ${{ matrix.pacotes }}
+        run: |
+          go vet $PACOTES
+          go test -timeout 25m $PACOTES
+
+  imagem:
+    needs: versao
+    if: needs.versao.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.versao.outputs.version }}
+      TAG: ${{ needs.versao.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.UPSTREAM }}
+          ref: v${{ needs.versao.outputs.version }}
+          path: ether
+          persist-credentials: false
+      - run: python3 patch/apply.py ether
+      - name: Compilar
+        run: |
+          set -euo pipefail
+          commit=$(git -C ether rev-parse HEAD)
+          docker build --target build --build-arg VERSION="$VERSION" --build-arg COMMIT="$commit" -t ether-build ether
+          id=$(docker create ether-build)
+          mkdir -p pronto
+          docker cp "$id:/out/ether" pronto/ether
+          docker rm "$id" >/dev/null
+      - name: Montar a imagem
+        run: |
+          docker build -f Dockerfile \
+            --build-arg BASE="ghcr.io/$UPSTREAM:$VERSION" \
+            --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.version="$TAG" \
+            --label org.opencontainers.image.licenses=GPL-3.0 \
+            -t "$IMAGE:$TAG" pronto
+      - name: Ligar a imagem e conferir se responde
+        run: |
+          set -euo pipefail
+          docker run -d --name teste "$IMAGE:$TAG" >/dev/null
+          for _ in $(seq 1 60); do
+            if docker exec teste /usr/lib/ether/ether healthcheck >/dev/null 2>&1; then echo "Ether respondeu."; exit 0; fi
+            sleep 3
+          done
+          docker logs --tail 80 teste
+          exit 1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # Etiqueta provisória: "latest" só muda depois dos testes.
+      - run: |
+          docker tag "$IMAGE:$TAG" "$IMAGE:teste-$TAG"
+          docker push "$IMAGE:teste-$TAG"
+
+  publicar:
+    needs: [versao, testes, imagem]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      VERSION: ${{ needs.versao.outputs.version }}
+      TAG: ${{ needs.versao.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - run: docker buildx imagetools create -t "$IMAGE:$VERSION" -t "$IMAGE:latest" -t "$IMAGE:$TAG" "$IMAGE:teste-$TAG"
+      # O registro também evita que o GitHub pause a automação por inatividade.
+      - name: Registrar a versão
+        run: |
+          set -euo pipefail
+          echo "- $(date -u +%F): Ether $VERSION, imagem \`$TAG\`" >> VERSOES.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add VERSOES.md
+          git commit -m "Ether $VERSION"
+          git pull --rebase origin main
+          git push origin HEAD:main

@@ -1,0 +1,33 @@
+# ether-stremio
+
+[Ether](https://github.com/braedonsaunders/ether) com uma mudança: no Stremio e em apps compatíveis, aparecem **todos os lançamentos aceitos pelo seu perfil de qualidade**, e não só o "Auto". O resto do Ether fica igual.
+
+Projeto não oficial, sem vínculo com o autor do Ether. Não relate a ele problemas desta versão.
+
+## Usar
+
+```yaml
+image: ghcr.io/victorhupo/ether-stremio:latest
+environment:
+  ETHER_TMDB_API_KEY: "sua chave"
+```
+
+As imagens oficiais trazem uma chave do TMDB; esta não traz. Crie a sua, gratuita, em <https://www.themoviedb.org/settings/api>. O TheTVDB também precisa de chave própria (`ETHER_TVDB_API_KEY`), se você usar essa fonte.
+
+## Opções
+
+| Variável | O que faz | Padrão |
+|---|---|---|
+| `ETHER_STREMIO_MAX` | Máximo de lançamentos na lista (até 120). `0` volta ao comportamento original | `60` |
+| `ETHER_STREMIO_ORDER` | Expressões regulares separadas por `;;`. O que combina com a primeira aparece antes, depois a segunda, e assim por diante | vazio |
+| `ETHER_STREMIO_HIDE` | Expressão regular do que não deve aparecer | vazio |
+
+Dentro de cada grupo vale a ordem do próprio Ether. ⚡ marca o que ele já verificou ou guardou. No arquivo da stack, escreva `$$` no lugar de `$`.
+
+## Atualizações
+
+Duas vezes por dia, a automação confere se saiu uma versão estável do Ether, aplica a mudança, roda os testes e gera a imagem. Se a mudança não encaixar ou algum teste falhar, `latest` continua na última versão que funcionou. O histórico fica em [VERSOES.md](VERSOES.md).
+
+## Licença
+
+GPL-3.0, a mesma do Ether. O código completo de cada imagem é o da versão correspondente do Ether mais a pasta `patch` deste repositório.
