@@ -45,7 +45,7 @@ Ao abrir um título que ainda não foi buscado, o Ether faz uma busca e a lista 
 
 ## Packs de temporada
 
-O Ether toca um episódio de dentro do pack, mas só procura packs quando não acha nenhum episódio avulso. Nesta versão, toda busca de episódio nos indexadores Usenet também pede os packs da temporada, com até duas consultas a mais. A resposta vale para os outros episódios da temporada enquanto estiver no cache. Assim, o "Auto" também pode escolher um pack, conforme as regras do seu perfil. `ETHER_SEASON_PACKS=0` limita isso à lista do Stremio. Na lista, o tamanho de um pack é o da temporada inteira.
+O Ether toca um episódio de dentro do pack, mas só procura packs quando não acha nenhum episódio avulso. Nesta versão, toda busca de episódio nos indexadores Usenet também pede os packs da temporada, com até duas consultas a mais. A resposta vale para os outros episódios da temporada enquanto estiver no cache. Assim, o "Auto" também pode escolher um pack, conforme as regras do seu perfil, e os canais e outras buscas de segundo plano encontram séries que só existem em pack. `ETHER_SEASON_PACKS=0` limita isso à lista do Stremio. Na lista, o tamanho de um pack é o da temporada inteira.
 
 ## Atualizações
 

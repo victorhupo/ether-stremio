@@ -38,6 +38,7 @@ type seasonPacks struct {
 	search func() []core.Release
 	start  sync.Once
 	wait   time.Duration
+	last   bool // no other query follows an empty episode answer
 	done   chan struct{}
 	rows   []core.Release // written before done closes
 
@@ -49,8 +50,9 @@ type seasonPacks struct {
 
 // startSeasonPacks prepares the search. The returned context holds arriving
 // releases until join or release is called. ask runs one query; its answer
-// is shared by the season's episodes through the query cache.
-func (c *Client) startSeasonPacks(ctx context.Context, req core.SearchRequest, fallbacks []url.Values, ask func(context.Context, url.Values) ([]core.Release, error)) (context.Context, *seasonPacks) {
+// is shared by the season's episodes through the query cache. speculative
+// work, such as preparing a channel, ends with the episode query.
+func (c *Client) startSeasonPacks(ctx context.Context, req core.SearchRequest, speculative bool, fallbacks []url.Values, ask func(context.Context, url.Values) ([]core.Release, error)) (context.Context, *seasonPacks) {
 	if !core.CompleteDetailSearch(ctx) && os.Getenv(SeasonPacksEnv) != "1" ||
 		c.Config().IsTorrent() || req.Type != core.TypeEpisode || req.Daily || req.Season <= 0 || req.Episode <= 0 {
 		return ctx, nil
@@ -69,7 +71,7 @@ func (c *Client) startSeasonPacks(ctx context.Context, req core.SearchRequest, f
 	if len(queries) == 0 {
 		return ctx, nil
 	}
-	p := &seasonPacks{done: make(chan struct{}), wait: seasonPackWait}
+	p := &seasonPacks{done: make(chan struct{}), wait: seasonPackWait, last: speculative}
 	quiet := context.WithValue(ctx, searchArrivalKey{}, nil)
 	if emit, ok := ctx.Value(searchArrivalKey{}).(func([]core.Release)); ok {
 		p.emit = emit
@@ -139,14 +141,15 @@ func (p *seasonPacks) release() {
 	}
 }
 
-// join adds the packs to the episode's releases. Without any, Ether's own
-// fallback queries follow, which include the packs.
+// join adds the packs to the episode's releases. Without any, a Play goes on
+// to Ether's own fallback queries, which include the packs. Other work has
+// no fallbacks: a show that exists only as packs would count as missing.
 func (p *seasonPacks) join(ctx context.Context, rows []core.Release) []core.Release {
 	if p == nil {
 		return rows
 	}
 	defer p.release()
-	if len(rows) == 0 {
+	if len(rows) == 0 && !p.last {
 		return rows
 	}
 	p.run()

@@ -30,7 +30,7 @@ EDITS = [
     (
         SEARCH,
         '\tconfirmCatMode := func() {\n',
-        '\tsearchCtx, packs := c.startSeasonPacks(searchCtx, req, attempts[min(primaryCount, len(attempts)):], func(ctx context.Context, query url.Values) ([]core.Release, error) {\n'
+        '\tsearchCtx, packs := c.startSeasonPacks(searchCtx, req, speculative, attempts[min(primaryCount, len(attempts)):], func(ctx context.Context, query url.Values) ([]core.Release, error) {\n'
         '\t\treturn c.doSearch(ctx, query, id, media)\n'
         '\t})\n'
         '\tdefer packs.release()\n'

@@ -43,6 +43,8 @@ func TestCompleteListIncludesSeasonPacks(t *testing.T) {
 		{"no pack", core.IndexerPurposeDetail, true, "", nil, []string{episode, other}, episode, 3},
 		{"every search", core.IndexerPurposeDetail, false, "1", []string{pack}, nil, episode + "," + pack, 2},
 		{"play", core.IndexerPurposePlayback, false, "1", []string{pack}, nil, episode + "," + pack, 2},
+		{"only packs", core.IndexerPurposeDetail, false, "1", []string{pack}, nil, pack, 2},
+		{"nothing", core.IndexerPurposeDetail, false, "1", nil, nil, "", 3},
 		{"other searches", core.IndexerPurposeDetail, false, "", []string{pack}, []string{pack}, episode, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -57,7 +59,11 @@ func TestCompleteListIncludesSeasonPacks(t *testing.T) {
 				hits.Add(1)
 				switch {
 				case q.Get("tvdbid") == "111" && q.Get("ep") == "2":
-					fmt.Fprint(w, feed(episode))
+					if strings.Contains(tc.want, episode) {
+						fmt.Fprint(w, feed(episode))
+					} else {
+						fmt.Fprint(w, feed())
+					}
 				case q.Get("tvdbid") == "111" && q.Get("season") == "1" && q.Get("ep") == "":
 					fmt.Fprint(w, feed(tc.byID...))
 				case q.Get("q") == "Sample Show S01":
@@ -116,7 +122,7 @@ func TestLooseEpisodesArriveWithTheSeasonPacks(t *testing.T) {
 			}
 		})
 		answer := make(chan struct{})
-		ctx, packs := cl.startSeasonPacks(ctx, req, []url.Values{{"q": {"Sample Show S01"}}}, func(context.Context, url.Values) ([]core.Release, error) {
+		ctx, packs := cl.startSeasonPacks(ctx, req, false, []url.Values{{"q": {"Sample Show S01"}}}, func(context.Context, url.Values) ([]core.Release, error) {
 			<-answer
 			return []core.Release{pack}, nil
 		})
