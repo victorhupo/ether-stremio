@@ -35,6 +35,8 @@ func TestStremioLiveChannelPlays(t *testing.T) {
 	defer stub.Close()
 	t.Setenv("ETHER_PARITY_TMDB_URL", stub.URL)
 	t.Setenv("ETHER_PARITY_PLEXTV_URL", stub.URL)
+	// A scorecard build has a frozen clock; the addon asks what is on now.
+	t.Setenv("SCORECARD_LIVE_CLOCK", "1")
 	ff, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		t.Fatal(err)
@@ -204,7 +206,8 @@ func TestStremioLiveChannelPlays(t *testing.T) {
 			break
 		}
 		if time.Now().After(wait) {
-			t.Fatalf("canal sem programação: %s", body)
+			t.Errorf("canal sem programação: %s", body)
+			break
 		}
 	}
 	if list.Metas[0].Poster == "" {
