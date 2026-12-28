@@ -1,0 +1,192 @@
+//go:build scorecard && !plexparity
+
+package app
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/braedonsaunders/ether/internal/config"
+	"github.com/braedonsaunders/ether/internal/core"
+	"github.com/braedonsaunders/ether/internal/identity"
+	"github.com/braedonsaunders/ether/internal/livetv"
+	"github.com/braedonsaunders/ether/internal/mediaproc"
+	"github.com/braedonsaunders/ether/internal/transcode"
+)
+
+// A virtual channel listed by the mounted Stremio addon plays through both
+// links the addon offers. Only the indexer and download transport are replaced.
+func TestStremioLiveChannelPlays(t *testing.T) {
+	stub := httptest.NewServer(http.NotFoundHandler())
+	defer stub.Close()
+	t.Setenv("ETHER_PARITY_TMDB_URL", stub.URL)
+	t.Setenv("ETHER_PARITY_PLEXTV_URL", stub.URL)
+	ff, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "canal.mp4")
+	if output, err := mediaproc.CommandContext(ctx, 2*time.Minute, ff, "-v", "error", "-f", "lavfi", "-i", "color=size=320x180:rate=24", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "120", "-c:v", "libx264", "-g", "48", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", path).CombinedOutput(); err != nil {
+		t.Fatalf("gerar vídeo: %v %s", err, output)
+	}
+	if err = os.Truncate(path, 6<<20); err != nil {
+		t.Fatal(err)
+	}
+	media, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe, err := mediaproc.CommandContext(ctx, time.Minute, "ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", path).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := transcode.ParseProbe(probe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(media)
+	files, err := json.Marshal([]ScorecardFile{{TMDB: 999, Path: path, Media: info, SHA256: hex.EncodeToString(sum[:]), Info: core.ReleaseInfo{VideoCodec: "h264", AudioCodec: "aac", Container: "mp4", Height: 720}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(dir, "scorecard-files.json"), files, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := config.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = cfg.Update(func(c *config.Config) error {
+		c.SetupComplete = true
+		c.Frontends = map[string]config.Frontend{"plex": {Enabled: false}}
+		c.Catalog.TMDBKey = "fixture"
+		c.Transcode.FFmpegPath = ff
+		c.Transcode.HWAccel = "none"
+		c.Server.MaxStreams = 30
+		c.Server.DefaultStreamLimit = 10
+		for i := range c.Quality.Profiles {
+			c.Quality.Profiles[i].MinSizeMBPerMin = 0
+			c.Quality.Profiles[i].MaxSizeMBPerMin = 0
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var appLog bytes.Buffer
+	a, err := New(ctx, Options{DataDir: dir, Logger: slog.New(slog.NewTextHandler(&appLog, nil))})
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Log(appLog.String())
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.Close)
+	server := httptest.NewServer(a.Handler())
+	t.Cleanup(server.Close)
+	a.frontends.start(ctx, server.Listener.Addr())
+	local, err := identity.NewLocal(a.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := local.CreateViewer(ctx, "canal-viewer", "canal-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = a.users.RefreshViewers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	title := core.Title{Popularity: 100, VoteCount: 10000, Key: core.MovieKey(999), Type: core.TypeMovie, IDs: core.IDs{TMDB: 999}, Title: "Filme do canal", Year: 2000, ContentRating: "PG-13", Released: time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)}
+	if err = a.catalog.UpsertTitle(ctx, title, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = a.db.ExecContext(ctx, `UPDATE catalog_titles SET detail=1,detail_at=? WHERE key=?`, time.Now().Unix(), int64(title.Key)); err != nil {
+		t.Fatal(err)
+	}
+	channel, err := a.livetv.SaveChannel(ctx, livetv.Channel{ID: "meu-canal", Number: "1", Name: "Meu canal", Kind: "virtual", Enabled: true, Items: []livetv.Item{{Key: title.Key, Title: title.Title, DurationMS: 120000}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	grants, err := identity.NewGrants(a.db, a.users, time.Hour, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := grants.Issue(ctx, id, nil, "stremio", core.Device{ID: "canal-stremio"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = a.frontends.control.Toggle(ctx, "stremio", true); err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Timeout: 30 * time.Second}
+	t.Cleanup(client.CloseIdleConnections)
+	get := func(link string, want int) []byte {
+		t.Helper()
+		if strings.HasPrefix(link, "/") {
+			link = server.URL + "/stremio/" + token + link
+		}
+		res, err := client.Get(link)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, err := io.ReadAll(res.Body)
+		if err != nil || res.StatusCode != want {
+			t.Fatalf("GET %s: %d %v %s", link, res.StatusCode, err, body)
+		}
+		return body
+	}
+
+	if manifest := get("/manifest.json", 200); !bytes.Contains(manifest, []byte(`"ether-live"`)) {
+		t.Fatalf("manifest sem canais: %s", manifest)
+	}
+	var list struct {
+		Metas []struct{ ID, Name, Description, Poster string }
+	}
+	body := get("/catalog/tv/ether-live.json", 200)
+	if err = json.Unmarshal(body, &list); err != nil || len(list.Metas) != 1 || list.Metas[0].Name != channel.Name || !strings.Contains(list.Metas[0].Description, title.Title) {
+		t.Fatalf("lista: %s %v", body, err)
+	}
+	if list.Metas[0].Poster == "" {
+		t.Fatalf("canal sem logotipo: %s", body)
+	}
+	get(list.Metas[0].Poster, 200)
+	get("/meta/tv/"+list.Metas[0].ID+".json", 200)
+	var offer struct{ Streams []struct{ Name, URL string } }
+	body = get("/stream/tv/"+list.Metas[0].ID+".json", 200)
+	if err = json.Unmarshal(body, &offer); err != nil || len(offer.Streams) != 2 || bytes.Contains(body, []byte(token)) {
+		t.Fatalf("links: %s %v", body, err)
+	}
+	for _, stream := range offer.Streams {
+		output, err := mediaproc.CommandContext(ctx, time.Minute, "ffprobe", "-v", "error", "-analyzeduration", "2000000", "-probesize", "500000", "-read_intervals", "%+1", "-show_entries", "stream=codec_name", "-of", "json", stream.URL).CombinedOutput()
+		if err != nil || !bytes.Contains(output, []byte("h264")) || !bytes.Contains(output, []byte("aac")) {
+			t.Fatalf("%q não tocou: %v %s", stream.Name, err, output)
+		}
+		t.Logf("%q tocou", stream.Name)
+	}
+
+	// Losing access closes links that were already handed out.
+	if err = a.livetv.SetChannelViewers(ctx, channel.ID, livetv.ChannelViewers{Deny: []int64{id}}); err != nil {
+		t.Fatal(err)
+	}
+	get(offer.Streams[1].URL, 404)
+	get("/stream/tv/"+list.Metas[0].ID+".json", 404)
+}

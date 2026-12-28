@@ -1,4 +1,4 @@
-"""Aplica a lista de lançamentos e a busca de packs sobre o código oficial do Ether.
+"""Aplica a lista de lançamentos, os canais ao vivo e a busca de packs sobre o código oficial do Ether.
 
 Uso: python patch/apply.py <pasta do código do Ether>
 
@@ -11,6 +11,9 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 STREAM = "internal/frontends/stremio/stream.go"
+MANIFEST = "internal/frontends/stremio/frontend.go"
+CATALOG = "internal/frontends/stremio/catalog.go"
+META = "internal/frontends/stremio/meta.go"
 SEARCH = "internal/newznab/client.go"
 EDITS = [
     (
@@ -26,6 +29,45 @@ EDITS = [
         '\t\treturn frontend.LazyStreamURL(*base, strings.TrimSuffix(base.Path, "/image/"), path)\n'
         '\t})...)\n'
         '\twriteJSON(w, map[string]any{"streams": streams})\n',
+    ),
+    (
+        STREAM,
+        '\trawID := strings.TrimSuffix(raw, ".json")\n',
+        '\trawID := strings.TrimSuffix(raw, ".json")\n'
+        '\tif channel, ok := liveChannelID(typ, rawID); ok {\n'
+        '\t\ti.liveStream(w, r, credential, viewer, channel)\n'
+        '\t\treturn\n'
+        '\t}\n',
+    ),
+    (
+        META,
+        '\trawID := strings.TrimSuffix(raw, ".json")\n',
+        '\trawID := strings.TrimSuffix(raw, ".json")\n'
+        '\tif channel, ok := liveChannelID(typ, rawID); ok {\n'
+        '\t\ti.liveDetail(w, r, credential, viewer, channel)\n'
+        '\t\treturn\n'
+        '\t}\n',
+    ),
+    (
+        MANIFEST,
+        '\tcatalogs = append(catalogs, collections...)\n',
+        '\tcatalogs = append(catalogs, collections...)\n'
+        '\tcatalogs = append(catalogs, i.liveCatalogs(r, viewer)...)\n',
+    ),
+    (
+        CATALOG,
+        '\tif !allowed {\n',
+        '\tlive := typ == liveType && catalogID == liveCatalogID\n'
+        '\tif !allowed && !live {\n',
+    ),
+    (
+        CATALOG,
+        '\tif genre := extra.Get("genre"); genre != "" {\n',
+        '\tif live {\n'
+        '\t\ti.liveCatalog(w, r, credential, viewer, extra, q.Offset)\n'
+        '\t\treturn\n'
+        '\t}\n'
+        '\tif genre := extra.Get("genre"); genre != "" {\n',
     ),
     (
         SEARCH,
@@ -44,6 +86,9 @@ EDITS = [
     ),
 ]
 COPIES = [
+    ("app/stremio_live_playback_test.go", "internal/app/stremio_live_playback_test.go"),
+    ("stremio/live.go", "internal/frontends/stremio/live.go"),
+    ("stremio/live_test.go", "internal/frontends/stremio/live_test.go"),
     ("newznab/season_packs.go", "internal/newznab/season_packs.go"),
     ("newznab/season_packs_test.go", "internal/newznab/season_packs_test.go"),
     ("streamlist/streamlist.go", "internal/frontend/kit/streamlist/streamlist.go"),

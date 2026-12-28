@@ -1,6 +1,6 @@
 # ether-stremio
 
-[Ether](https://github.com/braedonsaunders/ether) com uma mudança: no Stremio e em apps compatíveis, aparecem **todos os lançamentos aceitos pelo seu perfil de qualidade**, e não só o "Auto". O resto do Ether fica igual.
+[Ether](https://github.com/braedonsaunders/ether) com algumas mudanças: no Stremio e em apps compatíveis, aparecem **todos os lançamentos aceitos pelo seu perfil de qualidade**, e não só o "Auto". Os **canais ao vivo** também aparecem. O resto do Ether fica igual.
 
 Projeto não oficial, sem vínculo com o autor do Ether. Não relate a ele problemas desta versão.
 
@@ -46,6 +46,12 @@ Ao abrir um título que ainda não foi buscado, o Ether faz uma busca e a lista 
 ## Packs de temporada
 
 O Ether toca um episódio de dentro do pack, mas só procura packs quando não acha nenhum episódio avulso. Nesta versão, toda busca de episódio nos indexadores Usenet também pede os packs da temporada, com até duas consultas a mais. A resposta vale para os outros episódios da temporada enquanto estiver no cache. Assim, o "Auto" também pode escolher um pack, conforme as regras do seu perfil, e os canais e outras buscas de segundo plano encontram séries que só existem em pack. `ETHER_SEASON_PACKS=0` limita isso à lista do Stremio. Na lista, o tamanho de um pack é o da temporada inteira.
+
+## Canais ao vivo
+
+O addon ganha o catálogo "Canais ao vivo", do tipo TV, com os canais que a sua conta pode ver no Ether, os grupos como filtro e o programa do momento. Canais protegidos por PIN não aparecem. Instale o addon de novo para o catálogo aparecer.
+
+Cada canal traz dois links. O primeiro é contínuo. O segundo, em HLS, serve para players que não abrem o primeiro, mas é interrompido depois de uma hora; aí basta abrir o canal de novo. No Stremio Web só há o HLS.
 
 ## Atualizações
 

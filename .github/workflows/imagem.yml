@@ -68,6 +68,8 @@ jobs:
             pacotes: ./internal/sessions/...
           - nome: busca
             pacotes: ./internal/newznab/...
+          - nome: canais
+            pacotes: ""
     name: testes (${{ matrix.nome }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -87,9 +89,10 @@ jobs:
       - name: Formatação
         working-directory: ether
         run: |
-          out=$(gofmt -l internal/frontend/kit/streamlist internal/frontends/stremio internal/sessions/stremio_release_list_test.go internal/newznab/client.go internal/newznab/season_packs.go internal/newznab/season_packs_test.go)
+          out=$(gofmt -l internal/frontend/kit/streamlist internal/frontends/stremio internal/app/stremio_live_playback_test.go internal/sessions/stremio_release_list_test.go internal/newznab/client.go internal/newznab/season_packs.go internal/newznab/season_packs_test.go)
           [ -z "$out" ] || { gofmt -d $out; exit 1; }
       - name: Testes
+        if: matrix.pacotes != ''
         working-directory: ether
         env:
           GOEXPERIMENT: simd
@@ -97,6 +100,18 @@ jobs:
         run: |
           go vet $PACOTES
           go test -timeout 25m $PACOTES
+      # Abre um canal de verdade pelos links que o addon entrega.
+      - name: Canal ao vivo
+        if: matrix.nome == 'canais'
+        working-directory: ether
+        env:
+          GOEXPERIMENT: simd
+        run: |
+          set -euo pipefail
+          bash scripts/fetch-ffmpeg.sh linux-amd64
+          export PATH="$PWD/dist/ffmpeg/linux-amd64:$PATH"
+          go test -tags scorecard -count=1 -timeout 15m -v -run '^TestStremioLiveChannelPlays$' ./internal/app | tee ../canal.txt
+          grep -q -- '--- PASS: TestStremioLiveChannelPlays' ../canal.txt
       - name: Acesso simultâneo
         if: matrix.nome == 'stremio'
         working-directory: ether
