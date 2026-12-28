@@ -19,20 +19,27 @@ import (
 // Otherwise only a complete list has them.
 const SeasonPacksEnv = "ETHER_SEASON_PACKS"
 
-// seasonPackWait bounds how long an episode's answer waits for the packs.
-var seasonPackWait = 5 * time.Second
+// These bound how long an episode's answer waits for the packs: when a Play
+// waits for it, and otherwise.
+var (
+	seasonPackPlayWait = 5 * time.Second
+	seasonPackWait     = 20 * time.Second
+)
 
 // reSeasonQuery is a keyword query for a whole season ("Show S01").
 var reSeasonQuery = regexp.MustCompile(`(?i) S\d{2,}$`)
 
-// seasonPacks is a search for a season's packs that runs beside an episode
+// seasonPacks is a search for a season's packs that goes with an episode
 // query. Ether asks for packs only when the episode query finds nothing, so
 // a dub that exists only as a pack would be missed whenever a loose episode
 // exists. Playback can start with the first releases that arrive, so the
 // episode's releases are held until the packs are there to compete.
 type seasonPacks struct {
-	done chan struct{}
-	rows []core.Release // written before done closes
+	search func() []core.Release
+	start  sync.Once
+	wait   time.Duration
+	done   chan struct{}
+	rows   []core.Release // written before done closes
 
 	mu       sync.Mutex
 	emit     func([]core.Release)
@@ -40,7 +47,7 @@ type seasonPacks struct {
 	released bool
 }
 
-// startSeasonPacks starts the search. The returned context holds arriving
+// startSeasonPacks prepares the search. The returned context holds arriving
 // releases until join or release is called. ask runs one query; its answer
 // is shared by the season's episodes through the query cache.
 func (c *Client) startSeasonPacks(ctx context.Context, req core.SearchRequest, fallbacks []url.Values, ask func(context.Context, url.Values) ([]core.Release, error)) (context.Context, *seasonPacks) {
@@ -62,30 +69,49 @@ func (c *Client) startSeasonPacks(ctx context.Context, req core.SearchRequest, f
 	if len(queries) == 0 {
 		return ctx, nil
 	}
-	p := &seasonPacks{done: make(chan struct{})}
+	p := &seasonPacks{done: make(chan struct{}), wait: seasonPackWait}
 	quiet := context.WithValue(ctx, searchArrivalKey{}, nil)
 	if emit, ok := ctx.Value(searchArrivalKey{}).(func([]core.Release)); ok {
 		p.emit = emit
 		ctx = context.WithValue(ctx, searchArrivalKey{}, p.arrive)
 	}
-	go func() {
-		defer close(p.done)
+	p.search = func() []core.Release {
+		var packs []core.Release
 		for _, query := range queries {
 			found, err := ask(quiet, query)
 			if err != nil {
-				return
+				return nil
 			}
 			for _, r := range found {
 				if r.Info.FullSeason {
-					p.rows = append(p.rows, r)
+					packs = append(packs, r)
 				}
 			}
-			if len(p.rows) > 0 {
-				return
+			if len(packs) > 0 {
+				break
 			}
 		}
-	}()
+		return packs
+	}
+	if !backgroundFlight(ctx) {
+		p.wait = seasonPackPlayWait
+		// A background search may have one request at a time per indexer,
+		// and Prowlarr and capped indexers pace theirs. There the packs
+		// follow the episode query, which must not lose its turn to them.
+		if !c.isProwlarr() && c.DailyAPILimit() == 0 {
+			p.run()
+		}
+	}
 	return ctx, p
+}
+
+func (p *seasonPacks) run() {
+	p.start.Do(func() {
+		go func() {
+			defer close(p.done)
+			p.rows = p.search()
+		}()
+	})
 }
 
 func (p *seasonPacks) arrive(rows []core.Release) {
@@ -123,7 +149,8 @@ func (p *seasonPacks) join(ctx context.Context, rows []core.Release) []core.Rele
 	if len(rows) == 0 {
 		return rows
 	}
-	timer := time.NewTimer(seasonPackWait)
+	p.run()
+	timer := time.NewTimer(p.wait)
 	defer timer.Stop()
 	select {
 	case <-p.done:

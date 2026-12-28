@@ -31,17 +31,19 @@ func TestCompleteListIncludesSeasonPacks(t *testing.T) {
 	)
 	for _, tc := range []struct {
 		name         string
+		purpose      string
 		complete     bool
 		env          string
 		byName, byID []string
 		want         string
 		hits         int32
 	}{
-		{"keyword query", true, "", []string{other, pack}, nil, episode + "," + pack, 2},
-		{"id query", true, "", []string{other}, []string{episode, other, pack}, episode + "," + pack, 3},
-		{"no pack", true, "", nil, []string{episode, other}, episode, 3},
-		{"every search", false, "1", []string{pack}, nil, episode + "," + pack, 2},
-		{"other searches", false, "", []string{pack}, []string{pack}, episode, 1},
+		{"keyword query", core.IndexerPurposeDetail, true, "", []string{other, pack}, nil, episode + "," + pack, 2},
+		{"id query", core.IndexerPurposeDetail, true, "", []string{other}, []string{episode, other, pack}, episode + "," + pack, 3},
+		{"no pack", core.IndexerPurposeDetail, true, "", nil, []string{episode, other}, episode, 3},
+		{"every search", core.IndexerPurposeDetail, false, "1", []string{pack}, nil, episode + "," + pack, 2},
+		{"play", core.IndexerPurposePlayback, false, "1", []string{pack}, nil, episode + "," + pack, 2},
+		{"other searches", core.IndexerPurposeDetail, false, "", []string{pack}, []string{pack}, episode, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(SeasonPacksEnv, tc.env)
@@ -67,7 +69,7 @@ func TestCompleteListIncludesSeasonPacks(t *testing.T) {
 			}))
 			defer srv.Close()
 			cl := New(config.Indexer{ID: "idx", Name: "idx", URL: srv.URL, Protocol: "usenet", Enabled: true}, nil, Options{})
-			ctx := core.WithIndexerPurpose(context.Background(), core.IndexerPurposeDetail)
+			ctx := core.WithIndexerPurpose(context.Background(), tc.purpose)
 			if tc.complete {
 				ctx = core.WithCompleteDetailSearch(ctx)
 			}
@@ -96,19 +98,19 @@ func TestCompleteListIncludesSeasonPacks(t *testing.T) {
 // must not arrive before a pack, and must not wait for a slow one forever.
 func TestLooseEpisodesArriveWithTheSeasonPacks(t *testing.T) {
 	t.Setenv(SeasonPacksEnv, "1")
-	wait := seasonPackWait
-	defer func() { seasonPackWait = wait }()
+	wait := seasonPackPlayWait
+	defer func() { seasonPackPlayWait = wait }()
 	loose := core.Release{ID: "loose"}
 	pack := core.Release{ID: "pack", Info: core.ReleaseInfo{FullSeason: true}}
 	cl := New(config.Indexer{ID: "idx", Name: "idx", URL: "http://example.invalid", Protocol: "usenet", Enabled: true}, nil, Options{})
 	req := core.SearchRequest{Type: core.TypeEpisode, Title: "Sample Show", Season: 1, Episode: 2}
 	for _, slow := range []bool{false, true} {
-		seasonPackWait = 10 * time.Second
+		seasonPackPlayWait = 10 * time.Second
 		if slow {
-			seasonPackWait = 20 * time.Millisecond
+			seasonPackPlayWait = 20 * time.Millisecond
 		}
 		var arrived []string
-		ctx := context.WithValue(t.Context(), searchArrivalKey{}, func(rows []core.Release) {
+		ctx := context.WithValue(core.WithIndexerPurpose(t.Context(), core.IndexerPurposePlayback), searchArrivalKey{}, func(rows []core.Release) {
 			for _, r := range rows {
 				arrived = append(arrived, r.ID)
 			}
