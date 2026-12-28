@@ -24,6 +24,7 @@ import (
 	"github.com/braedonsaunders/ether/internal/identity"
 	"github.com/braedonsaunders/ether/internal/livetv"
 	"github.com/braedonsaunders/ether/internal/mediaproc"
+	"github.com/braedonsaunders/ether/internal/startup"
 	"github.com/braedonsaunders/ether/internal/transcode"
 )
 
@@ -91,7 +92,17 @@ func TestStremioLiveChannelPlays(t *testing.T) {
 		t.Fatal(err)
 	}
 	var appLog bytes.Buffer
-	a, err := New(ctx, Options{DataDir: dir, Logger: slog.New(slog.NewTextHandler(&appLog, nil))})
+	logger := slog.New(slog.NewTextHandler(&appLog, nil))
+	front := newFrontDoor(startup.NewTracker("test", nil), logger)
+	listen := cfg.Get().Server
+	listen.Port, listen.ConsolePort, listen.BindAddress = 0, 0, "127.0.0.1"
+	if err = front.bind(listen, false); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(front.close)
+	server := "http://" + front.ln.Addr().String()
+	a, err := New(ctx, Options{DataDir: dir, Logger: logger, front: front,
+		diskUsage: func() (int64, int64, error) { return 1 << 40, 1 << 39, nil }})
 	t.Cleanup(func() {
 		if t.Failed() {
 			t.Log(appLog.String())
@@ -101,9 +112,6 @@ func TestStremioLiveChannelPlays(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(a.Close)
-	server := httptest.NewServer(a.Handler())
-	t.Cleanup(server.Close)
-	a.frontends.start(ctx, server.Listener.Addr())
 	local, err := identity.NewLocal(a.db)
 	if err != nil {
 		t.Fatal(err)
@@ -126,6 +134,26 @@ func TestStremioLiveChannelPlays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The whole server runs: its background work builds the schedule.
+	runCtx, stop := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- a.Run(runCtx) }()
+	t.Cleanup(func() {
+		stop()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
+	for !a.tracker.Snapshot().Ready {
+		select {
+		case <-ctx.Done():
+			t.Fatal("o servidor não ficou pronto")
+		case err := <-done:
+			done <- err
+			t.Fatalf("o servidor parou: %v", err)
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
 	grants, err := identity.NewGrants(a.db, a.users, time.Hour, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +170,7 @@ func TestStremioLiveChannelPlays(t *testing.T) {
 	get := func(link string, want int) []byte {
 		t.Helper()
 		if strings.HasPrefix(link, "/") {
-			link = server.URL + "/stremio/" + token + link
+			link = server + "/stremio/" + token + link
 		}
 		res, err := client.Get(link)
 		if err != nil {
