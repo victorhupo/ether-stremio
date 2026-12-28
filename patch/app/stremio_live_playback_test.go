@@ -118,6 +118,10 @@ func TestStremioLiveChannelPlays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Own channels open their titles as the server's owner.
+	if _, err = local.CreateOwner(ctx, "canal-owner", "canal-owner-password"); err != nil {
+		t.Fatal(err)
+	}
 	id, err := local.CreateViewer(ctx, "canal-viewer", "canal-password")
 	if err != nil {
 		t.Fatal(err)
@@ -223,7 +227,8 @@ func TestStremioLiveChannelPlays(t *testing.T) {
 	for _, stream := range offer.Streams {
 		output, err := mediaproc.CommandContext(ctx, time.Minute, "ffprobe", "-v", "error", "-analyzeduration", "2000000", "-probesize", "500000", "-read_intervals", "%+1", "-show_entries", "stream=codec_name", "-of", "json", stream.URL).CombinedOutput()
 		if err != nil || !bytes.Contains(output, []byte("h264")) || !bytes.Contains(output, []byte("aac")) {
-			t.Fatalf("%q não tocou: %v %s", stream.Name, err, output)
+			t.Errorf("%q não tocou: %v %s", stream.Name, err, output)
+			continue
 		}
 		t.Logf("%q tocou", stream.Name)
 	}
