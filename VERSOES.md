@@ -1,2 +1,3 @@
 # Versões geradas
 
+- 2026-12-28: Ether 0.4.2, imagem `0.4.2-35a6f148`
