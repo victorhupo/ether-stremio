@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/braedonsaunders/ether/internal/core"
@@ -33,12 +34,37 @@ const (
 	limitMax = 120
 )
 
-// A title opened for the first time has no stored search yet. The list waits
-// for that search instead of starting another one.
+// Ether's background refill reuses known answers and never asks an indexer,
+// so a title nobody searched before would list nothing. The list therefore
+// runs one viewer search for it. Ether charges that search to the share of
+// the daily limit it keeps for detail pages.
 var (
-	waitEmpty   = 12 * time.Second
+	waitEmpty   = 18 * time.Second
 	waitPartial = 5 * time.Second
-	waitStep    = time.Second
+	// searchTimeout lets a slow search finish after the answer was sent, so
+	// the next opening has the list.
+	searchTimeout = 45 * time.Second
+	// searchPause is the least time between two searches of one title.
+	searchPause = 10 * time.Minute
+)
+
+const maxFlights = 512
+
+type flightKey struct {
+	title  core.RatingKey
+	viewer int64
+}
+
+// flight is one title's search. list is written before done closes.
+type flight struct {
+	started time.Time
+	done    chan struct{}
+	list    []frontend.ReleaseVariant
+}
+
+var (
+	flightsMu sync.Mutex
+	flights   = map[flightKey]*flight{}
 )
 
 type options struct {
@@ -102,7 +128,7 @@ func Streams(ctx context.Context, host *frontend.Host, credential string, plan f
 	caps := plan.Caps
 	// The list describes the sources; bitrate ceilings apply on playback.
 	caps.MaxBitrateKbps, caps.DefaultRemoteBitrate = 0, false
-	choices := await(ctx, source, host.Editions, frontend.ResolveRequest{Title: &title, Client: caps, User: plan.Viewer})
+	choices := await(ctx, source, frontend.ResolveRequest{Title: &title, Client: caps, User: plan.Viewer})
 	choices = arrange(choices, opts)
 	if len(choices) == 0 {
 		return nil
@@ -156,42 +182,76 @@ func issue(ctx context.Context, host *frontend.Host, credential string, plan fro
 	return issuer.IssueHLS(ctx, credential, plan, frontend.StreamRequest{Format: frontend.StreamHLS})
 }
 
-// await reads the stored releases. While the title's first search is still
-// running it reads them again, up to a limit. It starts at most one search.
-func await(ctx context.Context, source frontend.ReleaseChoiceSource, editions frontend.Editions, req frontend.ResolveRequest) []frontend.ReleaseVariant {
-	local := frontend.WithLocalResponse(ctx)
-	started := time.Now()
-	var refill <-chan struct{}
-	finished := false
-	for {
-		list, err := source.ReleaseChoices(local, req, false)
-		if err != nil {
-			list = nil
-		}
-		if finished || slices.ContainsFunc(list, func(v frontend.ReleaseVariant) bool { return v.MenuKnown }) {
-			return list
-		}
-		limit := waitEmpty
-		if len(list) > 0 {
-			limit = waitPartial
-		}
-		if time.Since(started) >= limit {
-			return list
-		}
-		if refill == nil {
-			refill = editions.RefillSearchCache(req.Title)
-		}
-		timer := time.NewTimer(waitStep)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return list
-		case <-refill:
-			timer.Stop()
-			finished = true
-		case <-timer.C:
+// search starts the title's search, or returns the one that already ran
+// within searchPause. It outlives the request that started it.
+func search(ctx context.Context, source frontend.ReleaseChoiceSource, req frontend.ResolveRequest) *flight {
+	key := flightKey{req.Title.Key, req.User.ID}
+	now := time.Now()
+	flightsMu.Lock()
+	defer flightsMu.Unlock()
+	if f := flights[key]; f != nil && now.Sub(f.started) < searchPause {
+		return f
+	}
+	for k, f := range flights {
+		if now.Sub(f.started) >= searchPause {
+			delete(flights, k)
 		}
 	}
+	if len(flights) >= maxFlights {
+		return nil
+	}
+	f := &flight{started: now, done: make(chan struct{})}
+	flights[key] = f
+	title := *req.Title
+	req.Title = &title
+	go func() {
+		defer close(f.done)
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), searchTimeout)
+		defer cancel()
+		list, err := source.ReleaseChoices(sctx, req, true)
+		if err != nil {
+			slog.Warn("release search failed", "component", "stremio", "title_key", title.Key, "err", err)
+		}
+		f.list = list
+	}()
+	return f
+}
+
+// await reads the stored releases. When the title's search is not complete
+// it searches once and waits for the answer, up to a limit.
+func await(ctx context.Context, source frontend.ReleaseChoiceSource, req frontend.ResolveRequest) []frontend.ReleaseVariant {
+	read := func() []frontend.ReleaseVariant {
+		list, err := source.ReleaseChoices(frontend.WithLocalResponse(ctx), req, false)
+		if err != nil {
+			return nil
+		}
+		return list
+	}
+	list := read()
+	if slices.ContainsFunc(list, func(v frontend.ReleaseVariant) bool { return v.MenuKnown }) {
+		return list
+	}
+	f := search(ctx, source, req)
+	if f == nil {
+		return list
+	}
+	limit := waitEmpty
+	if len(list) > 0 {
+		limit = waitPartial
+	}
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return list
+	case <-timer.C:
+		return read()
+	case <-f.done:
+	}
+	if latest := read(); len(latest) >= len(f.list) {
+		return latest
+	}
+	return f.list
 }
 
 // arrange drops what cannot be listed and groups the rest by the owner's
@@ -236,6 +296,9 @@ func arrange(choices []frontend.ReleaseVariant, opts options) []frontend.Release
 	return out
 }
 
+// indexerTag is the internal id Prowlarr sources carry after their name.
+var indexerTag = regexp.MustCompile(`\s*\[[0-9a-f]+:\d+\]$`)
+
 func releaseName(r core.Release) string {
 	if r.DisplayName != nil && *r.DisplayName != "" {
 		return *r.DisplayName
@@ -271,7 +334,7 @@ func stream(v frontend.ReleaseVariant, url string) map[string]any {
 	}
 	lines := []string{releaseName(v.Release), label}
 	if v.Release.Indexer != "" {
-		lines = append(lines, "🔎 "+v.Release.Indexer)
+		lines = append(lines, "🔎 "+indexerTag.ReplaceAllString(v.Release.Indexer, ""))
 	}
 	hints := map[string]any{
 		// Lets the app continue a series with the same kind of release.

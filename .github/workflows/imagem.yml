@@ -95,6 +95,12 @@ jobs:
         run: |
           go vet $PACOTES
           go test -timeout 25m $PACOTES
+      - name: Acesso simultâneo
+        if: matrix.nome == 'stremio'
+        working-directory: ether
+        env:
+          GOEXPERIMENT: simd
+        run: go test -race -count=5 ./internal/frontend/kit/streamlist
 
   imagem:
     needs: versao

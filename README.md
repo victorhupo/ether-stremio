@@ -24,6 +24,10 @@ As imagens oficiais trazem uma chave do TMDB; esta não traz. Crie a sua, gratui
 
 Dentro de cada grupo vale a ordem do próprio Ether. ⚡ marca o que ele já verificou ou guardou. No arquivo da stack, escreva `$$` no lugar de `$`.
 
+## Buscas no indexador
+
+Ao abrir um título que ainda não foi buscado, o Ether faz uma busca e a lista espera até 18 segundos por ela. Se demorar mais, a busca continua e a lista aparece na próxima vez que você abrir. Cada título é buscado no máximo uma vez a cada 10 minutos, dentro da parte da cota diária que o Ether reserva para páginas de detalhes (15%).
+
 ## Atualizações
 
 Duas vezes por dia, a automação confere se saiu uma versão estável do Ether, aplica a mudança, roda os testes e gera a imagem. Se a mudança não encaixar ou algum teste falhar, `latest` continua na última versão que funcionou. O histórico fica em [VERSOES.md](VERSOES.md).
