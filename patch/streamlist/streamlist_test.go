@@ -115,8 +115,8 @@ func run(t *testing.T, ed *fakeEditions) ([]any, *fakeLazy, *fakeHandles) {
 func names(streams []any) string {
 	var out []string
 	for _, s := range streams {
-		first, _, _ := strings.Cut(s.(map[string]any)["description"].(string), "\n")
-		out = append(out, first)
+		lines := strings.Split(s.(map[string]any)["description"].(string), "\n")
+		out = append(out, lines[len(lines)-1])
 	}
 	return strings.Join(out, ",")
 }
@@ -145,7 +145,7 @@ func TestListsEveryReleaseInTheOwnersOrder(t *testing.T) {
 		}
 	}
 	first := out[0].(map[string]any)
-	if first["url"] != "https://x/sessions/lazy/handle-d/file" || first["name"] != "Ether\n480p" {
+	if first["url"] != "https://x/sessions/lazy/handle-d/file" || first["name"] != "480p Dual Audio\nEther" {
 		t.Fatalf("first stream: %+v", first)
 	}
 }
@@ -215,13 +215,5 @@ func TestASlowSearchFinishesForTheNextOpening(t *testing.T) {
 	}
 	if _, searches := ed.counts(); searches != 1 {
 		t.Fatalf("%d searches, want 1", searches)
-	}
-}
-
-func TestIndexerNameHasNoInternalID(t *testing.T) {
-	v := release("a", "A", 1080)
-	v.Release.Indexer = "Prowlarr / example.org [c3308938f529:4]"
-	if text := stream(v, "u")["description"].(string); !strings.HasSuffix(text, "Prowlarr / example.org") {
-		t.Fatalf("description: %q", text)
 	}
 }

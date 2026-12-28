@@ -27,6 +27,8 @@ EDITS = [
 ]
 COPIES = [
     ("streamlist/streamlist.go", "internal/frontend/kit/streamlist/streamlist.go"),
+    ("streamlist/format.go", "internal/frontend/kit/streamlist/format.go"),
+    ("streamlist/format_test.go", "internal/frontend/kit/streamlist/format_test.go"),
     ("streamlist/streamlist_test.go", "internal/frontend/kit/streamlist/streamlist_test.go"),
     ("sessions/stremio_release_list_test.go", "internal/sessions/stremio_release_list_test.go"),
 ]

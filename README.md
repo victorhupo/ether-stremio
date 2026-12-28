@@ -22,7 +22,22 @@ As imagens oficiais trazem uma chave do TMDB; esta não traz. Crie a sua, gratui
 | `ETHER_STREMIO_ORDER` | Expressões regulares separadas por `;;`. O que combina com a primeira aparece antes, depois a segunda, e assim por diante | vazio |
 | `ETHER_STREMIO_HIDE` | Expressão regular do que não deve aparecer | vazio |
 
-Dentro de cada grupo vale a ordem do próprio Ether. ⚡ marca o que ele já verificou ou guardou. No arquivo da stack, escreva `$$` no lugar de `$`.
+Dentro de cada grupo vale a ordem do próprio Ether. No arquivo da stack, escreva `$$` no lugar de `$`.
+
+## Formato
+
+Os textos seguem o estilo do AIOStreams:
+
+```text
+2160p 🇬🇧🇮🇹
+Ether
+
+BluRay · DV · 62.5 GB · 10d
+Atmos TrueHD 7.1 · GROUP
+Movie.Title.2023.2160p.BluRay.HEVC.DV.TrueHD.Atmos.7.1.iTA.ENG-G…
+```
+
+Português aparece sempre com a bandeira do Brasil. Para mudar o formato, edite `patch/streamlist/format.go`.
 
 ## Buscas no indexador
 

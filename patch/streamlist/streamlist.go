@@ -5,7 +5,6 @@ package streamlist
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"os"
 	"regexp"
@@ -17,7 +16,6 @@ import (
 
 	"github.com/braedonsaunders/ether/internal/core"
 	"github.com/braedonsaunders/ether/internal/frontend"
-	"github.com/braedonsaunders/ether/internal/frontend/kit/quality"
 )
 
 const (
@@ -294,54 +292,4 @@ func arrange(choices []frontend.ReleaseVariant, opts options) []frontend.Release
 		out = out[:opts.max]
 	}
 	return out
-}
-
-// indexerTag is the internal id Prowlarr sources carry after their name.
-var indexerTag = regexp.MustCompile(`\s*\[[0-9a-f]+:\d+\]$`)
-
-func releaseName(r core.Release) string {
-	if r.DisplayName != nil && *r.DisplayName != "" {
-		return *r.DisplayName
-	}
-	return r.Name
-}
-
-func resolution(height int) string {
-	switch {
-	case height >= 2160:
-		return "4K"
-	case height > 0:
-		return fmt.Sprintf("%dp", height)
-	}
-	return "SD"
-}
-
-func stream(v frontend.ReleaseVariant, url string) map[string]any {
-	name := "Ether"
-	if v.Availability == frontend.VersionInstant || v.Availability == frontend.VersionCached {
-		name += " ⚡"
-	}
-	res := resolution(v.Release.Info.Height)
-	name += "\n" + res
-	if v.Release.Info.DolbyVision {
-		name += " DV"
-	} else if v.Release.Info.HDR10 {
-		name += " HDR"
-	}
-	label := v.Label
-	if label == "" {
-		label = quality.VersionLabel(v.Release, v.Release.Size)
-	}
-	lines := []string{releaseName(v.Release), label}
-	if v.Release.Indexer != "" {
-		lines = append(lines, "🔎 "+indexerTag.ReplaceAllString(v.Release.Indexer, ""))
-	}
-	hints := map[string]any{
-		// Lets the app continue a series with the same kind of release.
-		"bingeGroup": strings.ToLower("ether-" + res + "-" + v.Release.Info.Group),
-	}
-	if v.Release.Size > 0 && !v.Release.Info.FullSeason {
-		hints["videoSize"] = v.Release.Size
-	}
-	return map[string]any{"name": name, "description": strings.Join(lines, "\n"), "url": url, "behaviorHints": hints}
 }
