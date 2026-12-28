@@ -13,8 +13,11 @@ import (
 	"github.com/braedonsaunders/ether/internal/frontend/frontendtest"
 )
 
+// The alias keeps the embedded field from hiding the Editions method.
+type baseEditions = frontend.Editions
+
 type fakeEditions struct {
-	frontend.Editions
+	baseEditions
 	reads   int
 	refills int
 	list    func(read int) []frontend.ReleaseVariant

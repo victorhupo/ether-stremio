@@ -153,7 +153,12 @@ jobs:
       # Etiqueta provisória: "latest" só muda depois dos testes.
       - run: |
           docker tag "$IMAGE:$TAG" "$IMAGE:teste-$TAG"
-          docker push "$IMAGE:teste-$TAG"
+          for n in 1 2 3; do
+            if docker push --quiet "$IMAGE:teste-$TAG"; then exit 0; fi
+            echo "Envio $n falhou."
+            sleep $((n * 10))
+          done
+          exit 1
 
   publicar:
     needs: [versao, testes, imagem]
