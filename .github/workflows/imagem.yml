@@ -155,7 +155,11 @@ jobs:
         working-directory: ether
         env:
           GOEXPERIMENT: simd
-        run: go test -count=1 -timeout 25m -run 'Live|Guide|OnAir|Channel' ./internal/app
+        run: |
+          set -euo pipefail
+          bash scripts/fetch-ffmpeg.sh linux-amd64
+          export PATH="$PWD/dist/ffmpeg/linux-amd64:$PATH"
+          go test -count=1 -timeout 25m -run 'Live|Guide|OnAir|Channel' ./internal/app
       - name: Acesso simultâneo
         if: matrix.nome == 'stremio'
         working-directory: ether
