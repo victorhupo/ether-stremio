@@ -82,6 +82,8 @@ jobs:
             parte: "-skip"
           - nome: guia
             pacotes: ""
+          - nome: tarja
+            pacotes: ""
           - nome: apps
             pacotes: ./internal/frontends/mediabrowser/... ./internal/frontends/plex/...
           - nome: escolha
@@ -105,7 +107,7 @@ jobs:
       - name: Formatação
         working-directory: ether
         run: |
-          out=$(gofmt -l internal/frontend/kit/livechannels internal/frontend/kit/streamlist internal/frontends/stremio internal/app/stremio_live_playback_test.go internal/sessions/stremio_release_list_test.go internal/newznab/client.go internal/newznab/season_packs.go internal/newznab/season_packs_test.go internal/livetv/library_picture.go internal/livetv/series_name.go internal/livetv/series_name_test.go internal/livetv/service.go internal/livetv/guide_snapshot.go internal/livetv/onair.go internal/livetv/graphics_requests.go internal/livetv/handler.go internal/livetv/broadcast_start.go internal/app/livetv.go internal/frontends/mediabrowser/livetv.go internal/resolver/bandwidth.go internal/resolver/resolver.go internal/playback/swap_preflight.go internal/playback/stremio_channel_convert_test.go internal/livetv/stremio_channel_limit_test.go internal/resolver/stremio_channel_limit_test.go)
+          out=$(gofmt -l internal/frontend/kit/livechannels internal/frontend/kit/streamlist internal/frontends/stremio internal/app/stremio_live_playback_test.go internal/sessions/stremio_release_list_test.go internal/newznab/client.go internal/newznab/season_packs.go internal/newznab/season_packs_test.go internal/livetv/library_picture.go internal/livetv/animated_overlay.go internal/livetv/green_key.go internal/livetv/stremio_animated_overlay_test.go internal/livetv/broadcast_overlay.go internal/livetv/broadcast_plan.go internal/onair/model.go internal/onair/overlay_video.go internal/onair/overlay_video_test.go internal/livetv/series_name.go internal/livetv/series_name_test.go internal/livetv/service.go internal/livetv/guide_snapshot.go internal/livetv/onair.go internal/livetv/graphics_requests.go internal/livetv/handler.go internal/livetv/broadcast_start.go internal/app/livetv.go internal/frontends/mediabrowser/livetv.go internal/resolver/bandwidth.go internal/resolver/resolver.go internal/playback/swap_preflight.go internal/playback/stremio_channel_convert_test.go internal/livetv/stremio_channel_limit_test.go internal/resolver/stremio_channel_limit_test.go)
           [ -z "$out" ] || { gofmt -d $out; exit 1; }
       - name: Testes
         if: matrix.pacotes != ''
@@ -150,6 +152,22 @@ jobs:
           set -euo pipefail
           sed -i 's/least: 12000/least: 40000/; s/\[10000 12000\]/[30000 40000]/' internal/livetv/programme_source_test.go
           go test -count=1 -timeout 25m "$PARTE" 'Cop(y|ies)|Programme|Picture|Channel' ./internal/livetv
+      # A tarja inferior animada, com um vídeo de verdade de fundo verde.
+      - name: Tarja inferior
+        if: matrix.nome == 'tarja'
+        working-directory: ether
+        env:
+          GOEXPERIMENT: simd
+        run: |
+          set -euo pipefail
+          bash scripts/fetch-ffmpeg.sh linux-amd64
+          export PATH="$PWD/dist/ffmpeg/linux-amd64:$PATH"
+          go vet ./internal/livetv ./internal/onair
+          go test -count=1 -timeout 10m -v -run '^TestStremio(GreenKey|GreenKeyIsSaved|LowerThirdPlaysOverTheProgramme|LowerThirdStaysStillWhenLate|LowerThirdMemory)$' ./internal/livetv ./internal/onair | tee ../tarja.txt
+          [ "$(grep -c -- '^--- PASS: TestStremio' ../tarja.txt)" = 5 ]
+          go test -race -count=1 -timeout 10m -run '^TestStremioLowerThird(PlaysOverTheProgramme|StaysStillWhenLate)$' ./internal/livetv
+          go test -count=1 -timeout 15m -run 'Overlay|Bug|LowerThird' ./internal/livetv
+          go test -count=1 -timeout 15m ./internal/onair/...
       - name: Guia no servidor
         if: matrix.nome == 'guia'
         working-directory: ether
@@ -172,6 +190,39 @@ jobs:
         env:
           GOEXPERIMENT: simd
         run: go test -race -count=5 -run 'SeasonPacks' ./internal/newznab
+
+  # Fora fica só a conferência das traduções: os textos novos têm português.
+  painel:
+    needs: versao
+    if: needs.versao.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    name: testes (painel)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.UPSTREAM }}
+          ref: v${{ needs.versao.outputs.version }}
+          path: ether
+          persist-credentials: false
+      - run: python3 patch/apply.py ether
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: ether/web/pnpm-lock.yaml
+      - name: Testes do painel
+        working-directory: ether/web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm exec vitest run --exclude src/i18n/catalog.test.ts
 
   imagem:
     needs: versao
@@ -238,7 +289,7 @@ jobs:
           exit 1
 
   publicar:
-    needs: [versao, testes, imagem]
+    needs: [versao, testes, painel, imagem]
     runs-on: ubuntu-latest
     permissions:
       contents: write

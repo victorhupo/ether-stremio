@@ -59,6 +59,10 @@ Com "Video transcoding" desligado, o Ether original recusa arquivos 1080p em um 
 
 Nos canais próprios, o guia e os gráficos mostram o nome da série como título, com a temporada e o nome do episódio ao lado, também no aviso do próximo programa. O Ether original mostra só o nome do episódio. Os canais já criados mudam sozinhos.
 
+A Tarja inferior toca no canal com as animações e o vídeo da cena; no Ether original, vira uma imagem parada e sem o vídeo. Ela aparece no começo e na metade de cada programa, durante o tempo definido na cena. As imagens são preparadas antes de cada exibição e saem da memória depois. Se não ficarem prontas a tempo, a tarja aparece parada, como antes. Em "Vídeo de fundo", numa cena Tarja inferior, "Remover o fundo verde" deixa o programa aparecer atrás do vídeo.
+
+No editor de estilos, o vídeo de fundo fica atrás dos textos e continua visível em "Reproduzir cena" e na sequência. Os menus dessa área não saem mais da janela.
+
 ## Atualizações
 
 Duas vezes por dia, a automação confere se saiu uma versão estável do Ether, aplica a mudança, roda os testes e gera a imagem. Se a mudança não encaixar ou algum teste falhar, `latest` continua na última versão que funcionou. O histórico fica em [VERSOES.md](VERSOES.md).
