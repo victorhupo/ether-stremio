@@ -84,6 +84,10 @@ jobs:
             pacotes: ""
           - nome: tarja
             pacotes: ""
+          - nome: tarja-simultanea
+            pacotes: ""
+          - nome: estilos
+            pacotes: ""
           - nome: apps
             pacotes: ./internal/frontends/mediabrowser/... ./internal/frontends/plex/...
           - nome: escolha
@@ -107,7 +111,7 @@ jobs:
       - name: Formatação
         working-directory: ether
         run: |
-          out=$(gofmt -l internal/onair/raster/text.go internal/onair/raster/font_fallback.go internal/onair/raster/stremio_font_fallback_test.go internal/frontend/kit/livechannels internal/frontend/kit/streamlist internal/frontends/stremio internal/app/stremio_live_playback_test.go internal/sessions/stremio_release_list_test.go internal/newznab/client.go internal/newznab/season_packs.go internal/newznab/season_packs_test.go internal/livetv/library_picture.go internal/livetv/animated_overlay.go internal/livetv/green_key.go internal/livetv/stremio_animated_overlay_test.go internal/livetv/broadcast_overlay.go internal/livetv/broadcast_plan.go internal/onair/model.go internal/onair/overlay_video.go internal/onair/overlay_video_test.go internal/livetv/series_name.go internal/livetv/series_name_test.go internal/livetv/service.go internal/livetv/guide_snapshot.go internal/livetv/onair.go internal/livetv/graphics_requests.go internal/livetv/handler.go internal/livetv/broadcast_start.go internal/app/livetv.go internal/frontends/mediabrowser/livetv.go internal/resolver/bandwidth.go internal/resolver/resolver.go internal/playback/swap_preflight.go internal/playback/stremio_channel_convert_test.go internal/livetv/stremio_channel_limit_test.go internal/resolver/stremio_channel_limit_test.go)
+          out=$(gofmt -l internal/onair/raster/raster.go internal/onair/raster/over.go internal/onair/scene/slots.go internal/onair/scene/split.go internal/onair/scene/over_video.go internal/onair/scene/stremio_over_video_test.go internal/onair/live_render.go internal/onair/service.go internal/onair/overlay_mixer.go internal/onair/stremio_overlay_mixer_test.go internal/app/onair.go internal/livetv/overlay_mix.go internal/livetv/stremio_overlay_mix_test.go internal/livetv/later.go internal/onair/raster/text.go internal/onair/raster/font_fallback.go internal/onair/raster/stremio_font_fallback_test.go internal/frontend/kit/livechannels internal/frontend/kit/streamlist internal/frontends/stremio internal/app/stremio_live_playback_test.go internal/sessions/stremio_release_list_test.go internal/newznab/client.go internal/newznab/season_packs.go internal/newznab/season_packs_test.go internal/livetv/library_picture.go internal/livetv/animated_overlay.go internal/livetv/green_key.go internal/livetv/stremio_animated_overlay_test.go internal/livetv/broadcast_overlay.go internal/livetv/broadcast_plan.go internal/onair/model.go internal/onair/overlay_video.go internal/onair/overlay_video_test.go internal/livetv/series_name.go internal/livetv/series_name_test.go internal/livetv/service.go internal/livetv/guide_snapshot.go internal/livetv/onair.go internal/livetv/graphics_requests.go internal/livetv/handler.go internal/livetv/broadcast_start.go internal/app/livetv.go internal/frontends/mediabrowser/livetv.go internal/resolver/bandwidth.go internal/resolver/resolver.go internal/playback/swap_preflight.go internal/playback/stremio_channel_convert_test.go internal/livetv/stremio_channel_limit_test.go internal/resolver/stremio_channel_limit_test.go)
           [ -z "$out" ] || { gofmt -d $out; exit 1; }
       - name: Testes
         if: matrix.pacotes != ''
@@ -162,12 +166,30 @@ jobs:
           set -euo pipefail
           bash scripts/fetch-ffmpeg.sh linux-amd64
           export PATH="$PWD/dist/ffmpeg/linux-amd64:$PATH"
-          go vet ./internal/livetv ./internal/onair
-          go test -count=1 -timeout 10m -v -run '^TestStremio(GreenKey|GreenKeyIsSaved|LowerThirdPlaysOverTheProgramme|LowerThirdStaysStillWhenLate|LowerThirdMemory)$' ./internal/livetv ./internal/onair | tee ../tarja.txt
-          [ "$(grep -c -- '^--- PASS: TestStremio' ../tarja.txt)" = 5 ]
-          go test -race -count=1 -timeout 10m -run '^TestStremioLowerThird(PlaysOverTheProgramme|StaysStillWhenLate)$' ./internal/livetv
+          go vet ./internal/livetv ./internal/onair/... ./internal/app
+          go test -count=1 -timeout 10m -v -run '^TestStremio(GreenKey|GreenKeyIsSaved|LowerThirdPlaysOverTheProgramme|LowerThirdStaysStillWhenLate|LowerThirdMemory|LowerThirdMixesWithTheProgramme|LowerThirdMixesWhenItCan|SceneMixesWithItsVideo|SlowLayersAreSimplified|ScenesOverVideoSplit)$' ./internal/livetv ./internal/onair ./internal/onair/scene | tee ../tarja.txt
+          [ "$(grep -c -- '^--- PASS: TestStremio' ../tarja.txt)" = 10 ]
           go test -count=1 -timeout 15m -run 'Overlay|Bug|LowerThird' ./internal/livetv
-          go test -count=1 -timeout 15m ./internal/onair/...
+      - name: Tarja inferior com acesso simultâneo
+        if: matrix.nome == 'tarja-simultanea'
+        working-directory: ether
+        env:
+          GOEXPERIMENT: simd
+        run: |
+          set -euo pipefail
+          bash scripts/fetch-ffmpeg.sh linux-amd64
+          export PATH="$PWD/dist/ffmpeg/linux-amd64:$PATH"
+          go test -race -count=1 -timeout 15m -run '^TestStremioLowerThird(PlaysOverTheProgramme|StaysStillWhenLate|MixesWhenItCan)$' ./internal/livetv
+      - name: Testes oficiais dos estilos
+        if: matrix.nome == 'estilos'
+        working-directory: ether
+        env:
+          GOEXPERIMENT: simd
+        run: |
+          set -euo pipefail
+          bash scripts/fetch-ffmpeg.sh linux-amd64
+          export PATH="$PWD/dist/ffmpeg/linux-amd64:$PATH"
+          go test -count=1 -timeout 20m ./internal/onair/...
       - name: Guia no servidor
         if: matrix.nome == 'guia'
         working-directory: ether

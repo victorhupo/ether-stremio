@@ -52,16 +52,19 @@ func TestStremioChannelNamesTheSeries(t *testing.T) {
 	}
 	// The movie is on and the episode comes next. These read the saved lineup.
 	for moment, want := range map[string]map[string]string{
-		"upnext":     {"next.title": "Dance Show", "next.meta": "S1 E3 · Give It Up"},
-		"lowerthird": {"next.title": "Dance Show"},
+		"upnext":     {"next.title": "Dance Show", "next.meta": "S1 E3 · Give It Up", "later.title": "A Film"},
+		"lowerthird": {"next.title": "Dance Show", "later.title": "A Film", "later.meta": "1h 30m"},
 		"back":       {"now.title": "Dance Show", "now.meta": "S1 E3 · Give It Up"},
-		"tonight":    {"list[0].title": "Dance Show", "list[0].meta": "S1 E3 · Give It Up", "list[1].title": "A Film"},
+		"tonight":    {"list[0].title": "Dance Show", "list[0].meta": "S1 E3 · Give It Up", "list[1].title": "A Film", "later.title": "A Film"},
 	} {
 		bind := s.clipRequest(c, Programme{Start: now, End: now.Add(8 * time.Second), Item: Item{Slate: moment}}).Bind
 		for slot, text := range want {
 			if bind[slot] != text {
 				t.Errorf("%s: %s is %q, want %q", moment, slot, bind[slot], text)
 			}
+		}
+		if bind["later.time"] == "" || bind["later.time"] == bind["next.time"] {
+			t.Errorf("%s: later at %q, next at %q", moment, bind["later.time"], bind["next.time"])
 		}
 	}
 	s.mu.Lock()

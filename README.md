@@ -63,6 +63,10 @@ A Tarja inferior toca no canal com as animações e o vídeo da cena; no Ether o
 
 No editor de estilos, o vídeo de fundo fica atrás dos textos e continua visível em "Reproduzir cena" e na sequência. Os menus dessa área não saem mais da janela.
 
+Um texto ou outra camada com "Mesclagem" se mistura com o programa, na Tarja inferior, ou com o vídeo de fundo da cena; o editor mostra o mesmo resultado. No Ether original, ela só se mistura com as outras camadas, e o vídeo some do canal quando a cena não pode ser preparada antes. Uma tarja que cobre mais de um quarto da tela toca sem a mistura com o programa. Se a mistura for lenta demais para o servidor numa cena de tela cheia, ela é desligada durante a exibição. "Clarear" e "Diferença" saíram da lista, porque o Ether recusa salvar um estilo que as use.
+
+Nos vínculos de dados há também o programa depois do próximo: título, horário, pôster e fundo (`later.title`, `later.time`, `later.poster`, `later.backdrop`). Assim dá para montar um cartão "agora, a seguir, mais tarde".
+
 Uma fonte enviada por você aparece nos textos do editor; no Ether original, a tela mostrava Noto Sans no lugar dela. No canal, se faltar uma letra na fonte, só essa letra usa Noto Sans, e não o texto inteiro.
 
 ## Atualizações

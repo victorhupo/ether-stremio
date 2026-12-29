@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"math"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -127,7 +128,7 @@ func (m *animatedOverlay) prepareLocked() {
 		if err != nil {
 			m.logger.Warn("animated lower third unavailable; showing it still", "error", err)
 		}
-		if err != nil || !reel.moves() {
+		if err != nil || !reel.moves() && !reel.mixes() {
 			m.still = true
 			return
 		}
@@ -181,6 +182,9 @@ func (m *animatedOverlay) at(age, next time.Duration) (*videoOverlay, byte, bool
 
 func (o *videoOverlay) visible() bool {
 	if o != nil {
+		if o.mix != nil {
+			return true
+		}
 		for _, a := range o.a {
 			if a > 16 {
 				return true
@@ -194,7 +198,18 @@ func (o *videoOverlay) size() int {
 	if o == nil {
 		return 0
 	}
-	return len(o.y) + len(o.a) + len(o.u) + len(o.v) + len(o.uvA)
+	return len(o.y) + len(o.a) + len(o.u) + len(o.v) + len(o.uvA) + o.mix.size()
+}
+
+// added is the size of o without what it shares with the picture before it.
+func (o *videoOverlay) added(previous *videoOverlay) int {
+	if o == previous {
+		return 0
+	}
+	if o != nil && previous != nil && o.mix == previous.mix {
+		return o.size() - o.mix.size()
+	}
+	return o.size()
 }
 
 func (r overlayReel) moves() bool {
@@ -206,15 +221,21 @@ func (r overlayReel) moves() bool {
 	return false
 }
 
+// mixes reports whether a picture mixes with the programme, which the still
+// lower third cannot do.
+func (r overlayReel) mixes() bool {
+	return slices.ContainsFunc(r.pictures, func(o *videoOverlay) bool { return o != nil && o.mix != nil })
+}
+
 // halve keeps every second picture and returns the size of the rest.
 func (r *overlayReel) halve() int {
 	kept := make([]*videoOverlay, 0, len(r.pictures)/2+1)
 	size := 0
+	var previous *videoOverlay
 	for i := 0; i < len(r.pictures); i += 2 {
-		if picture := r.pictures[i]; len(kept) == 0 || picture != kept[len(kept)-1] {
-			size += picture.size()
-		}
-		kept = append(kept, r.pictures[i])
+		size += r.pictures[i].added(previous)
+		previous = r.pictures[i]
+		kept = append(kept, previous)
 	}
 	r.pictures = kept
 	return size
@@ -227,6 +248,18 @@ func (m *animatedOverlay) make(ctx context.Context) (overlayReel, error) {
 	case <-ctx.Done():
 		return overlayReel{}, ctx.Err()
 	}
+	mixes := scene.Blends(m.doc.Layers) && (m.video == nil || !m.video.Replace)
+	reel, err := m.film(ctx, mixes)
+	if mixes && (errors.Is(err, errOverlayTooLarge) || errors.Is(err, errOverlayMixTooLarge)) {
+		m.logger.Warn("lower third plays without mixing with the programme", "error", err)
+		return m.film(ctx, false)
+	}
+	return reel, err
+}
+
+// film makes the pictures. With mixes, the layers that ask for it are mixed
+// with the programme and not only with each other.
+func (m *animatedOverlay) film(ctx context.Context, mixes bool) (overlayReel, error) {
 	num, den := m.format.FPSNum, m.format.FPSDen
 	if num <= 0 || den <= 0 {
 		num, den = 30, 1
@@ -245,6 +278,11 @@ func (m *animatedOverlay) make(ctx context.Context) (overlayReel, error) {
 	}
 	layers := raster.NewSequence(m.doc, m.bindings, m.format.Width, m.format.Height)
 	canvas := image.NewRGBA(image.Rect(0, 0, m.format.Width, m.format.Height))
+	var mixer *overlayMixer
+	if mixes {
+		mixer = newOverlayMixer(layers, m.format)
+	}
+	drawnAt := 0.0
 	var reel overlayReel
 	var previous *videoOverlay
 	var previousPlate *image.RGBA
@@ -263,11 +301,22 @@ func (m *animatedOverlay) make(ctx context.Context) (overlayReel, error) {
 		if i%stride != 0 {
 			continue
 		}
-		var plate *image.RGBA
-		if m.video == nil || !m.video.Replace {
-			plate = layers.Frame(float64(i) / fps)
-		}
-		if moved || plate != previousPlate {
+		at := float64(i) / fps
+		if mixer != nil {
+			if moved || !layers.Same(drawnAt, at) {
+				var behind *image.RGBA
+				if video != nil {
+					video.draw(canvas)
+					behind = canvas
+				}
+				picture, err := mixer.picture(at, behind, m.format, previous)
+				if err != nil {
+					return overlayReel{}, err
+				}
+				size += picture.added(previous)
+				previous, drawnAt, moved = picture, at, false
+			}
+		} else if plate := m.plate(layers, at); moved || plate != previousPlate {
 			picture := plate
 			if video != nil {
 				video.draw(canvas)
@@ -290,6 +339,14 @@ func (m *animatedOverlay) make(ctx context.Context) (overlayReel, error) {
 	}
 	reel.fps = fps / float64(stride)
 	return reel, nil
+}
+
+// plate draws the layers, unless the video is shown without them.
+func (m *animatedOverlay) plate(layers *raster.Sequence, at float64) *image.RGBA {
+	if m.video != nil && m.video.Replace {
+		return nil
+	}
+	return layers.Frame(at)
 }
 
 // cropOverlay is compactOverlay without its slow search of the whole picture.

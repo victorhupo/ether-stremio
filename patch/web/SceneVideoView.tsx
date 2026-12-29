@@ -12,6 +12,7 @@ export function SceneVideoView({
   src,
   fit,
   keyGreen = false,
+  keyed,
   muted,
   className = "",
   label,
@@ -20,11 +21,14 @@ export function SceneVideoView({
   src: string;
   fit: "cover" | "contain";
   keyGreen?: boolean;
+  /** Receives the canvas that shows the video without its green. */
+  keyed?: RefObject<HTMLCanvasElement | null>;
   muted?: boolean;
   className?: string;
   label?: string;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const own = useRef<HTMLCanvasElement>(null);
+  const canvas = keyed ?? own;
   useEffect(() => {
     const video = videoRef.current,
       surface = canvas.current,
@@ -49,7 +53,7 @@ export function SceneVideoView({
     };
     draw();
     return () => cancelAnimationFrame(frame);
-  }, [keyGreen, src, videoRef]);
+  }, [keyGreen, src, videoRef, canvas]);
   const place = `absolute inset-0 h-full w-full ${className}`;
   return (
     <>

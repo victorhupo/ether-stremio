@@ -28,6 +28,14 @@ JELLYFIN = "internal/frontends/mediabrowser/livetv.go"
 GRID = "web/src/pages/livetv/GuideGrid.tsx"
 DRAWER = "web/src/pages/livetv/onair/scene-renderer.ts"
 TEXT = "internal/onair/raster/text.go"
+RASTER = "internal/onair/raster/raster.go"
+MOMENTS = "internal/onair/live_render.go"
+SCENES = "internal/onair/service.go"
+SLOTS = "internal/onair/scene/slots.go"
+SPLIT = "internal/onair/scene/split.go"
+SAMPLES = "internal/app/onair.go"
+MODEL = "web/src/pages/livetv/onair/model.ts"
+CREATE = "web/src/pages/livetv/onair/editor/CreateTab.tsx"
 OVERLAY = "internal/livetv/broadcast_overlay.go"
 PLAN = "internal/livetv/broadcast_plan.go"
 STYLES = "internal/onair/model.go"
@@ -323,6 +331,10 @@ EDITS = [
         '{\n  "m_',
         '{\n'
         '  "m_0325c6e084e3bd": "Remover o fundo verde",\n'
+        '  "m_022711b18a83a1": "Depois do próximo: programa",\n'
+        '  "m_125e1941e59610": "Depois do próximo: horário",\n'
+        '  "m_1b4ec0df9e0906": "Depois do próximo: pôster",\n'
+        '  "m_15255c3ffebc1a": "Depois do próximo: fundo",\n'
         '  "m_092b0a9364a00d": "As partes verdes ficam transparentes e o programa aparece por trás.",\n'
         '  "m_0684f56fe19209": "Para remover o fundo verde e mostrar o vídeo por cima do programa, use-o em uma cena Tarja inferior.",\n'
         '  "m_',
@@ -519,6 +531,148 @@ function loadCustomFont(id: string): Promise<void> {
     # Three fonts of this list do not come with Ether; these do.
     (INSPECTOR, '                ["bebasneue", t("Bebas Neue")],\n', '                ["inter", "Inter"],\n                ["archivoblack", "Archivo Black"],\n                ["fredoka", "Fredoka"],\n'),
     (INSPECTOR, '                ["pressstart2p", t("Press Start 2P")],\n                ["rajdhani", t("Rajdhani")],\n', '                ["spacegrotesk", "Space Grotesk"],\n                ["vt323", "VT323"],\n'),
+    # Layers with a blend mode mix with what is behind the scene: the programme or the scene's own video.
+    # The original mixes them only with other layers, and drops the video of a scene it cannot split.
+    (OVERLAY, "\ty, a, u, v, uvA         []byte\n", "\ty, a, u, v, uvA         []byte\n\tmix                     *overlayMix // what mixes with the programme\n"),
+    (OVERLAY, "\tw, h := o.rect.Dx(), o.rect.Dy()\n\tfor y := 0; y < h; y++ {\n\t\tsrc := y * w\n", "\to.mix.blend(dst, f, fade)\n\tw, h := o.rect.Dx(), o.rect.Dy()\n\tfor y := 0; y < h; y++ {\n\t\tsrc := y * w\n"),
+    (RASTER, "\treturn alpha != 1 || l.Blur > 0 ", "\treturn alpha != 1 && !blendsInside(l) || l.Blur > 0 "),
+    (RASTER, "\t\tr.layers(dst, l.Layers, m, alpha, localClip)\n", "\t\tr.layers(dst, l.Layers, m, min(alpha, 1), localClip)\n"),
+    (MOMENTS, "rawJob.AssetDigest == \"\" && scene.HasLiveSlots(rawJob.Doc)\n", "rawJob.AssetDigest == \"\" && rawJob.needsSplit()\n"),
+    (MOMENTS, "scene.SplitSlotLayers(rawJob.Doc)", "rawJob.split()"),
+    (MOMENTS, "\tcompleteLast               []byte\n}\n", "\tcompleteLast               []byte\n\tmixer                      overlayMixer\n}\n"),
+    (
+        MOMENTS,
+        "\t\t\tov := m.overlaySequence.Frame(max(0, t))\n\t\t\tblendPremulRGBAOverI420(ov, video, m.width, m.height)\n",
+        "\t\t\tm.drawOverlay(max(0, t), video)\n",
+    ),
+    (SCENES, "\tif scene.HasLiveSlots(j.Doc) {\n\t\tbaseDoc, _, splittable := scene.SplitSlotLayers(j.Doc)\n", "\tif j.needsSplit() {\n\t\tbaseDoc, _, splittable := j.split()\n"),
+    # The same in the editor.
+    (DRAWER, "  silhouettes?: Record<string, ImageBitmap>;\n};\n", "  silhouettes?: Record<string, ImageBitmap>;\n  /** What is behind the scene, for layers that mix with it. */\n  backdrop?: ImageBitmap;\n};\n"),
+    (
+        DRAWER,
+        "// Static scene plates (including text) are reused;",
+        "/** Whether a visible layer mixes its colours with what is behind the scene. */\n"
+        "export const blends = (layers: Layer[]): boolean =>\n"
+        "  layers.some(\n"
+        "    (l) => !l.hidden && ((!!l.blend && l.blend !== \"normal\") || blends(l.layers ?? [])),\n"
+        "  );\n"
+        "// Static scene plates (including text) are reused;",
+    ),
+    (DRAWER, "  function layers(c: Context, ls: Layer[]) {\n", "  function layers(c: Context, ls: Layer[], opacity = 1) {\n"),
+    (
+        DRAWER,
+        "          opacity: alpha,\n        } = resolvedTransform(l, bindings, t);\n",
+        "          opacity: own,\n        } = resolvedTransform(l, bindings, t);\n        const alpha = own * opacity;\n",
+    ),
+    (
+        DRAWER,
+        "          alpha !== 1 ||\n",
+        "          // A group with layers that mix fades layer by layer, so that they keep mixing.\n"
+        "          (alpha !== 1 && !(l.type === \"group\" && blends(l.layers ?? []))) ||\n",
+    ),
+    (DRAWER, "layers(draw, l.layers ?? []);\n", "layers(draw, l.layers ?? [], isolated ? 1 : alpha);\n"),
+    (
+        DRAWER,
+        "  ctx.scale(width / 1920, height / 1080);\n  if (canReusePlate(doc.layers)) {\n",
+        "  if (bindings.backdrop) ctx.drawImage(bindings.backdrop, 0, 0, width, height);\n"
+        "  // The finishing effects leave alone what no layer covers.\n"
+        "  const under =\n"
+        "    bindings.backdrop && doc.post?.some((e) => n(e.amount) !== 0)\n"
+        "      ? ctx.getImageData(0, 0, width, height).data\n"
+        "      : undefined;\n"
+        "  ctx.scale(width / 1920, height / 1080);\n"
+        "  if (!bindings.backdrop && canReusePlate(doc.layers)) {\n",
+    ),
+    (
+        DRAWER,
+        "          a = data[i + 3]! / 255;\n",
+        "          a = data[i + 3]! / 255;\n"
+        "        if (\n"
+        "          under &&\n"
+        "          data[i] === under[i] &&\n"
+        "          data[i + 1] === under[i + 1] &&\n"
+        "          data[i + 2] === under[i + 2]\n"
+        "        )\n"
+        "          continue;\n",
+    ),
+    (STAGE, 'import { programmeBackdrop, SceneVideoView } from "./SceneVideoView";\n', 'import { programmeBackdrop, SceneVideoView } from "./SceneVideoView";\nimport { useSceneBackdrop } from "./scene-backdrop";\n'),
+    (
+        STAGE,
+        "  }, [p.document, p.bindings]);\n  return (\n    <Canvas\n      {...p}\n      bindings={bindings}\n",
+        "  }, [p.document, p.bindings]);\n"
+        "  const keyed = useRef<HTMLCanvasElement>(null);\n"
+        "  const keyGreen = !!p.overProgramme && !!p.sceneVideo?.keyGreen;\n"
+        "  const shown = useSceneBackdrop(bindings, {\n"
+        "    layers: p.document.layers,\n"
+        "    active: (!!videoUrl || !!p.overProgramme) && p.sceneVideo?.mode !== \"replace\",\n"
+        "    source: videoUrl ? (keyGreen ? keyed : videoRef) : undefined,\n"
+        "    video: videoRef,\n"
+        "    fit: p.sceneVideo?.fit ?? \"cover\",\n"
+        "    behind: p.overProgramme ? \"checker\" : \"black\",\n"
+        "  });\n"
+        "  return (\n    <Canvas\n      {...p}\n      bindings={shown}\n",
+    ),
+    (STAGE, "                keyGreen={p.overProgramme && p.sceneVideo?.keyGreen}\n", "                keyGreen={keyGreen}\n                keyed={keyed}\n"),
+    (SEQUENCE, 'import { SceneVideoView } from "../SceneVideoView";\n', 'import { SceneVideoView } from "../SceneVideoView";\nimport { useSceneBackdrop } from "../scene-backdrop";\n'),
+    (
+        SEQUENCE,
+        "  const picture = shown ? (\n",
+        "  const keyed = useRef<HTMLCanvasElement>(null);\n"
+        "  const keyGreen = !!overlay && !!shown?.video?.keyGreen;\n"
+        "  const hasVideo = !!shown?.video && !!videoSource;\n"
+        "  const { backdrop } = useSceneBackdrop(noBindings, {\n"
+        "    layers: shown?.document.layers ?? [],\n"
+        "    active: open && (hasVideo || !!overlay) && shown?.video?.mode !== \"replace\",\n"
+        "    source: hasVideo ? (keyGreen ? keyed : video) : undefined,\n"
+        "    video,\n"
+        "    fit: shown?.video?.fit ?? \"cover\",\n"
+        "    behind: overlay && programmeSource ? programmeSource : \"black\",\n"
+        "  });\n\n"
+        "  const picture = shown ? (\n",
+    ),
+    (SEQUENCE, "export function SequencePreview({\n", "const noBindings: SceneBindings = { tokens: {}, slots: {} };\nexport function SequencePreview({\n"),
+    (SEQUENCE, 'import { StyleThumbnail } from "./RemixPanel";\n', 'import type { SceneBindings } from "../scene-renderer";\nimport { StyleThumbnail } from "./RemixPanel";\n'),
+    (SEQUENCE, "          keyGreen={!!overlay && shown.video.keyGreen}\n", "          keyGreen={keyGreen}\n          keyed={keyed}\n"),
+    (SEQUENCE, "          time={Math.min(local, shown.document.duration)}\n          transparent\n", "          time={Math.min(local, shown.document.duration)}\n          backdrop={backdrop}\n          transparent\n"),
+    (REMIX, "  transparent = false,\n}: {\n", "  transparent = false,\n  backdrop,\n}: {\n"),
+    (REMIX, "  /** Lets what is behind the scene show through. */\n  transparent?: boolean;\n", "  /** Lets what is behind the scene show through. */\n  transparent?: boolean;\n  /** What is behind the scene, for layers that mix with it. */\n  backdrop?: ImageBitmap;\n"),
+    (REMIX, "    const bindings = loaded ?? (JSON.parse(bindingKey) as SceneBindings);\n", "    const bindings = { ...(loaded ?? (JSON.parse(bindingKey) as SceneBindings)), backdrop };\n"),
+    (REMIX, "  }, [loaded, bindingKey, documentKey, playing, hover, time]);\n", "  }, [loaded, bindingKey, documentKey, playing, hover, time, backdrop]);\n"),
+    # Two choices of the list are refused when the style is saved; the shorter list lacked one that works.
+    (INSPECTOR, '          ["lighten", t("Lighten")],\n          ["difference", t("Difference")],\n', ""),
+    (INSPECTOR, '        {choice("blend", t("Compositing"), [\n          ["normal", t("Normal")],\n          ["screen", t("Screen")],\n          ["multiply", t("Multiply")],\n', '        {choice("blend", t("Compositing"), [\n          ["normal", t("Normal")],\n          ["screen", t("Screen")],\n          ["multiply", t("Multiply")],\n          ["overlay", t("Overlay")],\n'),
+    # A field has two binding buttons, and each opened the menu of both.
+    (INSPECTOR, "  const bind = (key: keyof Layer, label: string, kind: ControlKind) => (\n    <Popover\n      open={binding === key}\n      onOpenChange={(open) => setBinding(open ? key : \"\")}\n", "  const bind = (key: keyof Layer, label: string, kind: ControlKind, place = \"\") => (\n    <Popover\n      open={binding === place + key}\n      onOpenChange={(open) => setBinding(open ? place + key : \"\")}\n"),
+    (INSPECTOR, "onClick={() => setBinding(binding === key ? \"\" : key)}\n", "onClick={() => setBinding(binding === place + key ? \"\" : place + key)}\n"),
+    (INSPECTOR, "                      ? \"image\"\n                      : \"text\",\n              )}\n", "                      ? \"image\"\n                      : \"text\",\n                \"list:\",\n              )}\n"),
+    # Now, next, later: the programme after the next one.
+    (
+        ONAIR,
+        "\t\tat := next.Start.In(zoneOf(c.Timezone)).Format(\"15:04\")\n\t\tif listed == 0 {\n",
+        "\t\tat := next.Start.In(zoneOf(c.Timezone)).Format(\"15:04\")\n"
+        "\t\tif following++; following == 2 {\n\t\t\tbindLater(r, next, at)\n\t\t}\n"
+        "\t\tif following > 1 && p.Item.Slate != \"tonight\" {\n\t\t\tbreak\n\t\t}\n"
+        "\t\tif listed == 0 {\n",
+    ),
+    (ONAIR, "\t\t\tif p.Item.Slate != \"tonight\" {\n\t\t\t\tbreak\n\t\t\t}\n", "\t\t\tif p.Item.Slate != \"tonight\" {\n\t\t\t\tcontinue\n\t\t\t}\n"),
+    (ONAIR, "\tlisted := 0\n", "\tlisted, following := 0, 0\n"),
+    (SLOTS, '\t"brand.logo",\n\t"channel.name",\n\t"list[0].meta",\n', '\t"brand.logo",\n\t"channel.name",\n\t"later.logline",\n\t"later.meta",\n\t"later.time",\n\t"later.title",\n\t"list[0].meta",\n'),
+    (SLOTS, '\t\t"lineup.heading": true,\n', '\t\t"later.backdrop": true,\n\t\t"later.poster":   true,\n\t\t"lineup.heading": true,\n'),
+    (SPLIT, '\t\tstrings.HasPrefix(k, "list[") ||\n', '\t\tstrings.HasPrefix(k, "later.") ||\n\t\tstrings.HasPrefix(k, "list[") ||\n'),
+    (SAMPLES, '"now": empty(), "next": empty(), ', '"now": empty(), "next": empty(), "later": empty(), '),
+    (SAMPLES, '\t\t\tout["next"] = list[0]\n\t\t}\n', '\t\t\tout["next"] = list[0]\n\t\t}\n\t\tif len(list) > 2 {\n\t\t\tout["later"] = list[2]\n\t\t}\n'),
+    (MODEL, "  next?: ProgrammeBinding;\n", "  next?: ProgrammeBinding;\n  later?: ProgrammeBinding;\n"),
+    (CREATE, '  offair: { message: "Back on air soon" },\n', '  later: { title: "Moonrise Kingdom", time: "23:15", meta: "2012 · 1h 34m" },\n  offair: { message: "Back on air soon" },\n'),
+    (
+        INSPECTOR,
+        '    ["next.backdrop", t("Next backdrop")],\n',
+        '    ["next.backdrop", t("Next backdrop")],\n    ["later.title", t("Later programme")],\n    ["later.time", t("Later start time")],\n    ["later.poster", t("Later poster")],\n    ["later.backdrop", t("Later backdrop")],\n',
+    ),
+    (
+        INSERT,
+        '    ["next.backdrop", t("Next backdrop"), Image],\n',
+        '    ["next.backdrop", t("Next backdrop"), Image],\n    ["later.title", t("Later programme"), Text],\n    ["later.time", t("Later start time"), Clock],\n    ["later.poster", t("Later poster"), Image],\n    ["later.backdrop", t("Later backdrop"), Image],\n',
+    ),
     # Menus of the design area stay inside the window.
     (DESIGN, "  Input,\n  Popover,\n  confirmDialog,\n", "  Input,\n  confirmDialog,\n"),
     (DESIGN, 'import { SubtabNav } from "../../../components/layout";\n', 'import { SubtabNav } from "../../../components/layout";\nimport { Popover } from "../../../components/FitPopover";\n'),
@@ -541,6 +695,16 @@ COPIES = [
     ("onair/overlay_video.go", "internal/onair/overlay_video.go"),
     ("onair/overlay_video_test.go", "internal/onair/overlay_video_test.go"),
     ("livetv/animated_overlay.go", "internal/livetv/animated_overlay.go"),
+    ("livetv/overlay_mix.go", "internal/livetv/overlay_mix.go"),
+    ("livetv/stremio_overlay_mix_test.go", "internal/livetv/stremio_overlay_mix_test.go"),
+    ("livetv/later.go", "internal/livetv/later.go"),
+    ("onair/overlay_mixer.go", "internal/onair/overlay_mixer.go"),
+    ("onair/stremio_overlay_mixer_test.go", "internal/onair/stremio_overlay_mixer_test.go"),
+    ("raster/over.go", "internal/onair/raster/over.go"),
+    ("scene/over_video.go", "internal/onair/scene/over_video.go"),
+    ("scene/stremio_over_video_test.go", "internal/onair/scene/stremio_over_video_test.go"),
+    ("web/scene-backdrop.ts", "web/src/pages/livetv/onair/scene-backdrop.ts"),
+    ("web/scene-backdrop.test.ts", "web/src/pages/livetv/onair/scene-backdrop.test.ts"),
     ("livetv/green_key.go", "internal/livetv/green_key.go"),
     ("livetv/stremio_animated_overlay_test.go", "internal/livetv/stremio_animated_overlay_test.go"),
     ("raster/font_fallback.go", "internal/onair/raster/font_fallback.go"),
