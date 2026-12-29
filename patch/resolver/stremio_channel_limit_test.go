@@ -46,3 +46,20 @@ func TestStremioChannelOpensTheOwnersLanguage(t *testing.T) {
 		})
 	}
 }
+
+// The switch that stops video conversion for movies and shows doesn't apply to
+// the file a channel reads, for the server or for its owner.
+func TestStremioChannelIgnoresConversionSwitch(t *testing.T) {
+	cfg := testCfg()
+	cfg.Transcode.VideoTranscoding = "off"
+	svc := New(&fakeIndexer{}, fakeHealth{}, nil, cfg, Options{})
+	defer svc.Close()
+	for kbps, want := range map[int]bool{0: true, 3000: false, stremioChannelKbps: false} {
+		if off, _ := svc.transcodeSettingsFor(core.ClientCaps{BroadcastBitrateKbps: kbps, NoVideoTranscode: true}); off != want {
+			t.Errorf("%d kbps: conversion off = %v", kbps, off)
+		}
+		if off, _ := svc.transcodeSettingsFor(core.ClientCaps{BroadcastBitrateKbps: kbps}); off != want {
+			t.Errorf("%d kbps, server switch: conversion off = %v", kbps, off)
+		}
+	}
+}

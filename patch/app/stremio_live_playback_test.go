@@ -29,7 +29,8 @@ import (
 )
 
 // A virtual channel listed by the mounted Stremio addon plays through both
-// links the addon offers. Only the indexer and download transport are replaced.
+// links the addon offers, from a 1080p file and with video conversion turned off
+// for movies and shows. Only the indexer and download transport are replaced.
 func TestStremioLiveChannelPlays(t *testing.T) {
 	stub := httptest.NewServer(http.NotFoundHandler())
 	defer stub.Close()
@@ -45,7 +46,7 @@ func TestStremioLiveChannelPlays(t *testing.T) {
 	defer cancel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "canal.mp4")
-	if output, err := mediaproc.CommandContext(ctx, 2*time.Minute, ff, "-v", "error", "-f", "lavfi", "-i", "color=size=320x180:rate=24", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "120", "-c:v", "libx264", "-g", "48", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", path).CombinedOutput(); err != nil {
+	if output, err := mediaproc.CommandContext(ctx, 2*time.Minute, ff, "-v", "error", "-f", "lavfi", "-i", "color=size=1920x1080:rate=24", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "120", "-c:v", "libx264", "-preset", "ultrafast", "-g", "48", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", path).CombinedOutput(); err != nil {
 		t.Fatalf("gerar vídeo: %v %s", err, output)
 	}
 	if err = os.Truncate(path, 6<<20); err != nil {
@@ -64,7 +65,7 @@ func TestStremioLiveChannelPlays(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(media)
-	files, err := json.Marshal([]ScorecardFile{{TMDB: 999, Path: path, Media: info, SHA256: hex.EncodeToString(sum[:]), Info: core.ReleaseInfo{VideoCodec: "h264", AudioCodec: "aac", Container: "mp4", Height: 720}}})
+	files, err := json.Marshal([]ScorecardFile{{TMDB: 999, Path: path, Media: info, SHA256: hex.EncodeToString(sum[:]), Info: core.ReleaseInfo{VideoCodec: "h264", AudioCodec: "aac", Container: "mp4", Height: 1080}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,6 +84,7 @@ func TestStremioLiveChannelPlays(t *testing.T) {
 		c.Catalog.TMDBKey = "fixture"
 		c.Transcode.FFmpegPath = ff
 		c.Transcode.HWAccel = "none"
+		c.Transcode.VideoTranscoding = "off"
 		c.Server.MaxStreams = 30
 		c.Server.DefaultStreamLimit = 10
 		for i := range c.Quality.Profiles {

@@ -15,8 +15,27 @@ MANIFEST = "internal/frontends/stremio/frontend.go"
 SEARCH = "internal/newznab/client.go"
 CHANNELS = "internal/livetv/library_picture.go"
 BANDWIDTH = "internal/resolver/bandwidth.go"
+RESOLVER = "internal/resolver/resolver.go"
+PREFLIGHT = "internal/playback/swap_preflight.go"
 EDITS = [
     (CHANNELS, "\tfirstCopySoftwareKbps = 10000\n\tfirstCopyHardwareKbps = 20000\n", "\tfirstCopySoftwareKbps = 30000\n\tfirstCopyHardwareKbps = 30000\n"),
+    # A channel always converts its picture, so the switch for movies and shows
+    # doesn't refuse the file it reads. BroadcastBitrateKbps is set only for channels.
+    (
+        PREFLIGHT,
+        "\treturn caps.NoVideoTranscode || m.videoTranscodingOff()\n",
+        "\treturn caps.BroadcastBitrateKbps <= 0 && (caps.NoVideoTranscode || m.videoTranscodingOff())\n",
+    ),
+    (
+        PREFLIGHT,
+        "\treturn s.noVideoTranscodeActive() || m.videoTranscodingOff()\n",
+        "\treturn s.caps.BroadcastBitrateKbps <= 0 && (s.noVideoTranscodeActive() || m.videoTranscodingOff())\n",
+    ),
+    (
+        RESOLVER,
+        "\treturn videoOff || caps.NoVideoTranscode || (unavailable != nil && unavailable()), remoteCap\n",
+        "\treturn caps.BroadcastBitrateKbps <= 0 && (videoOff || caps.NoVideoTranscode || (unavailable != nil && unavailable())), remoteCap\n",
+    ),
     (
         BANDWIDTH,
         "\tif caps.MaxBitrateKbps <= 0 || r.Size <= 0 || title == nil || title.Runtime <= 0 {\n",
@@ -106,6 +125,7 @@ EDITS = [
 ]
 COPIES = [
     ("livetv/stremio_channel_limit_test.go", "internal/livetv/stremio_channel_limit_test.go"),
+    ("playback/stremio_channel_convert_test.go", "internal/playback/stremio_channel_convert_test.go"),
     ("resolver/stremio_channel_limit_test.go", "internal/resolver/stremio_channel_limit_test.go"),
     ("app/stremio_live_playback_test.go", "internal/app/stremio_live_playback_test.go"),
     ("livechannels/livechannels.go", "internal/frontend/kit/livechannels/livechannels.go"),
