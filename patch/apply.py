@@ -17,8 +17,41 @@ CHANNELS = "internal/livetv/library_picture.go"
 BANDWIDTH = "internal/resolver/bandwidth.go"
 RESOLVER = "internal/resolver/resolver.go"
 PREFLIGHT = "internal/playback/swap_preflight.go"
+ITEMS = "internal/livetv/service.go"
+SCHEDULE = "internal/livetv/guide_snapshot.go"
+JELLYFIN = "internal/frontends/mediabrowser/livetv.go"
+GRID = "web/src/pages/livetv/GuideGrid.tsx"
 EDITS = [
     (CHANNELS, "\tfirstCopySoftwareKbps = 10000\n\tfirstCopyHardwareKbps = 20000\n", "\tfirstCopySoftwareKbps = 30000\n\tfirstCopyHardwareKbps = 30000\n"),
+    # An episode on an own channel is listed as its series, with its own name beside it.
+    (ITEMS, "\treturn Item{Key: t.Key, Title: t.Title, DurationMS: ", "\treturn withSeriesName(Item{Key: t.Key, Title: t.Title, DurationMS: "),
+    (ITEMS, "Season: t.Season, Episode: t.Episode, ReleasedMS: released}\n", "Season: t.Season, Episode: t.Episode, ReleasedMS: released}, t)\n"),
+    (
+        SCHEDULE,
+        "\t\t\t\tp := ps[i]\n\t\t\t\tif p.Item.EnforcementRating == \"\" && facts[p.Item.Key] != nil {\n",
+        "\t\t\t\tif t := facts[ps[i].Item.Key]; t != nil {\n"
+        "\t\t\t\t\tps[i].Item = withSeriesName(ps[i].Item, *t)\n"
+        "\t\t\t\t}\n"
+        "\t\t\t\tp := ps[i]\n\t\t\t\tif p.Item.EnforcementRating == \"\" && facts[p.Item.Key] != nil {\n",
+    ),
+    (
+        JELLYFIN,
+        '\tif channel.ID != "" {\n\t\titem["ChannelName"] = channel.Name\n',
+        '\tif p.EpisodeTitle != "" && p.EpisodeTitle != p.Title {\n\t\titem["EpisodeTitle"] = p.EpisodeTitle\n\t}\n'
+        '\tif channel.ID != "" {\n\t\titem["ChannelName"] = channel.Name\n',
+    ),
+    (
+        GRID,
+        "                                        episode: p.item.episode,\n"
+        "                                      })}\n"
+        "                                    </span>\n",
+        "                                        episode: p.item.episode,\n"
+        "                                      })}\n"
+        "                                      {p.item.episodeTitle && p.item.episodeTitle !== p.item.title\n"
+        "                                        ? ` · ${p.item.episodeTitle}`\n"
+        "                                        : null}\n"
+        "                                    </span>\n",
+    ),
     # A channel always converts its picture, so the switch for movies and shows
     # doesn't refuse the file it reads. BroadcastBitrateKbps is set only for channels.
     (
@@ -124,6 +157,8 @@ EDITS = [
     ),
 ]
 COPIES = [
+    ("livetv/series_name.go", "internal/livetv/series_name.go"),
+    ("livetv/series_name_test.go", "internal/livetv/series_name_test.go"),
     ("livetv/stremio_channel_limit_test.go", "internal/livetv/stremio_channel_limit_test.go"),
     ("playback/stremio_channel_convert_test.go", "internal/playback/stremio_channel_convert_test.go"),
     ("resolver/stremio_channel_limit_test.go", "internal/resolver/stremio_channel_limit_test.go"),

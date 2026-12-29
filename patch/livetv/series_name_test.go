@@ -1,0 +1,57 @@
+package livetv
+
+import (
+	"testing"
+	"time"
+
+	"github.com/braedonsaunders/ether/internal/core"
+)
+
+// A channel saved with only its episodes' names lists the series in the guide
+// and on its own screens. A movie keeps its title.
+func TestStremioChannelNamesTheSeries(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0).UTC()
+	episode, movie := core.EpisodeKey(7, 1, 3), core.MovieKey(9)
+	titles := map[core.RatingKey]*core.Title{
+		episode: {Key: episode, Type: core.TypeEpisode, Title: "Give It Up", ShowKey: core.ShowKey(7), ShowTitle: "Dance Show", Season: 1, Episode: 3, Runtime: 23 * time.Minute},
+		movie:   {Key: movie, Type: core.TypeMovie, Title: "A Film", Runtime: 90 * time.Minute},
+	}
+	s := testService(t, Options{Catalog: &policyCatalog{titles: titles}, Now: func() time.Time { return now }})
+	c := testChannel()
+	c.Mode, c.Epoch = "order", now.Add(-time.Minute)
+	c.Items = []Item{
+		{Key: episode, Title: "Give It Up", ShowKey: core.ShowKey(7), MediaType: "episode", Season: 1, Episode: 3, DurationMS: 23 * 60000},
+		{Key: movie, Title: "A Film", MediaType: "movie", DurationMS: 90 * 60000},
+	}
+	c, err := s.SaveChannel(t.Context(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.refreshVirtualGuide(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"raw", "guide", "playback"} {
+		seen := map[core.RatingKey]bool{}
+		for _, p := range s.virtualProgrammes(c, now, now.Add(4*time.Hour), kind) {
+			switch p.Item.Key {
+			case episode:
+				if p.Item.Title != "Dance Show" || p.Item.ShowTitle != "Dance Show" || p.Item.EpisodeTitle != "Give It Up" || ProgrammeMeta(p.Item) != "S1 E3 · Give It Up" {
+					t.Errorf("%s: %+v", kind, p.Item)
+				}
+			case movie:
+				if p.Item.Title != "A Film" || p.Item.ShowTitle != "" || p.Item.EpisodeTitle != "" {
+					t.Errorf("%s: %+v", kind, p.Item)
+				}
+			}
+			seen[p.Item.Key] = true
+		}
+		if !seen[episode] || !seen[movie] {
+			t.Errorf("%s: schedule without both titles", kind)
+		}
+	}
+	for _, it := range []Item{ItemFromTitle(*titles[episode]), personalItem(*titles[episode])} {
+		if it.Title != "Dance Show" || it.ShowTitle != "Dance Show" || it.EpisodeTitle != "Give It Up" {
+			t.Errorf("new item: %+v", it)
+		}
+	}
+}

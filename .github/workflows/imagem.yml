@@ -74,8 +74,16 @@ jobs:
             pacotes: ""
           - nome: abertura
             pacotes: ./internal/playback
-          - nome: canais-oficiais
+          - nome: canais-oficiais-1
             pacotes: ""
+            parte: "-run"
+          - nome: canais-oficiais-2
+            pacotes: ""
+            parte: "-skip"
+          - nome: guia
+            pacotes: ""
+          - nome: apps
+            pacotes: ./internal/frontends/mediabrowser/... ./internal/frontends/plex/...
           - nome: escolha
             pacotes: ./internal/resolver
     name: testes (${{ matrix.nome }})
@@ -97,7 +105,7 @@ jobs:
       - name: Formatação
         working-directory: ether
         run: |
-          out=$(gofmt -l internal/frontend/kit/livechannels internal/frontend/kit/streamlist internal/frontends/stremio internal/app/stremio_live_playback_test.go internal/sessions/stremio_release_list_test.go internal/newznab/client.go internal/newznab/season_packs.go internal/newznab/season_packs_test.go internal/livetv/library_picture.go internal/resolver/bandwidth.go internal/resolver/resolver.go internal/playback/swap_preflight.go internal/playback/stremio_channel_convert_test.go internal/livetv/stremio_channel_limit_test.go internal/resolver/stremio_channel_limit_test.go)
+          out=$(gofmt -l internal/frontend/kit/livechannels internal/frontend/kit/streamlist internal/frontends/stremio internal/app/stremio_live_playback_test.go internal/sessions/stremio_release_list_test.go internal/newznab/client.go internal/newznab/season_packs.go internal/newznab/season_packs_test.go internal/livetv/library_picture.go internal/livetv/series_name.go internal/livetv/series_name_test.go internal/livetv/service.go internal/livetv/guide_snapshot.go internal/frontends/mediabrowser/livetv.go internal/resolver/bandwidth.go internal/resolver/resolver.go internal/playback/swap_preflight.go internal/playback/stremio_channel_convert_test.go internal/livetv/stremio_channel_limit_test.go internal/resolver/stremio_channel_limit_test.go)
           [ -z "$out" ] || { gofmt -d $out; exit 1; }
       - name: Testes
         if: matrix.pacotes != ''
@@ -128,18 +136,26 @@ jobs:
         run: |
           set -euo pipefail
           go vet ./internal/livetv ./internal/resolver ./internal/playback
-          go test -count=1 -timeout 25m -v -run '^TestStremio(FirstCopyLimit|ChannelOpensTheOwnersLanguage|ChannelIgnoresConversionSwitch|ChannelReadsTallerFileWithConversionOff)$' ./internal/livetv ./internal/resolver ./internal/playback | tee ../limite.txt
-          [ "$(grep -c -- '^--- PASS: TestStremio' ../limite.txt)" = 4 ]
+          go test -count=1 -timeout 25m -v -run '^TestStremio(FirstCopyLimit|ChannelNamesTheSeries|ChannelOpensTheOwnersLanguage|ChannelIgnoresConversionSwitch|ChannelReadsTallerFileWithConversionOff)$' ./internal/livetv ./internal/resolver ./internal/playback | tee ../limite.txt
+          [ "$(grep -c -- '^--- PASS: TestStremio' ../limite.txt)" = 5 ]
       # Um teste oficial tem o limite antigo escrito nele; aqui ele usa o novo.
+      # Os testes ficam divididos em duas partes, que rodam ao mesmo tempo.
       - name: Testes oficiais dos canais
-        if: matrix.nome == 'canais-oficiais'
+        if: startsWith(matrix.nome, 'canais-oficiais')
         working-directory: ether
         env:
           GOEXPERIMENT: simd
+          PARTE: ${{ matrix.parte }}
         run: |
           set -euo pipefail
           sed -i 's/least: 12000/least: 40000/; s/\[10000 12000\]/[30000 40000]/' internal/livetv/programme_source_test.go
-          go test -count=1 -timeout 25m -run 'Cop(y|ies)|Programme|Picture|Channel' ./internal/livetv
+          go test -count=1 -timeout 25m "$PARTE" 'Cop(y|ies)|Programme|Picture|Channel' ./internal/livetv
+      - name: Guia no servidor
+        if: matrix.nome == 'guia'
+        working-directory: ether
+        env:
+          GOEXPERIMENT: simd
+        run: go test -count=1 -timeout 25m -run 'Live|Guide|OnAir|Channel' ./internal/app
       - name: Acesso simultâneo
         if: matrix.nome == 'stremio'
         working-directory: ether
