@@ -63,6 +63,8 @@ A Tarja inferior toca no canal com as animações e o vídeo da cena; no Ether o
 
 No editor de estilos, o vídeo de fundo fica atrás dos textos e continua visível em "Reproduzir cena" e na sequência. Os menus dessa área não saem mais da janela.
 
+Uma fonte enviada por você aparece nos textos do editor; no Ether original, a tela mostrava Noto Sans no lugar dela. No canal, se faltar uma letra na fonte, só essa letra usa Noto Sans, e não o texto inteiro.
+
 ## Atualizações
 
 Duas vezes por dia, a automação confere se saiu uma versão estável do Ether, aplica a mudança, roda os testes e gera a imagem. Se a mudança não encaixar ou algum teste falhar, `latest` continua na última versão que funcionou. O histórico fica em [VERSOES.md](VERSOES.md).

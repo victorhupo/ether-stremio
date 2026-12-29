@@ -11,7 +11,8 @@ func TestStremioGreenKeyIsSaved(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"assetDigest":"a","mode":"background","fit":"cover","start":0,"keyGreen":true}`), &v); err != nil || !v.KeyGreen {
 		t.Fatalf("the switch was lost: %+v %v", v, err)
 	}
-	scene := map[string]any{"video": map[string]any{"assetDigest": "a", "mode": "background", "fit": "cover", "start": 0.0, "keyGreen": true}}
+	document := map[string]any{"v": 1, "moment": "lowerthird", "duration": 8.0, "poster": 4.0, "layers": []any{map[string]any{"id": "a", "type": "rect", "x": 0.0, "y": 0.0, "w": 10.0, "h": 10.0, "fill": "#ffffff"}}}
+	scene := map[string]any{"id": "lt", "role": "lowerthird", "name": "Card", "enabled": true, "weight": 1, "sounds": []any{}, "document": document, "video": map[string]any{"assetDigest": "a", "mode": "background", "fit": "cover", "start": 0.0, "keyGreen": true}}
 	raw, err := json.Marshal(scene)
 	if err != nil {
 		t.Fatal(err)

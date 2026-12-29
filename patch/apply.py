@@ -26,6 +26,8 @@ START = "internal/livetv/broadcast_start.go"
 WARM = "internal/app/livetv.go"
 JELLYFIN = "internal/frontends/mediabrowser/livetv.go"
 GRID = "web/src/pages/livetv/GuideGrid.tsx"
+DRAWER = "web/src/pages/livetv/onair/scene-renderer.ts"
+TEXT = "internal/onair/raster/text.go"
 OVERLAY = "internal/livetv/broadcast_overlay.go"
 PLAN = "internal/livetv/broadcast_plan.go"
 STYLES = "internal/onair/model.go"
@@ -425,6 +427,98 @@ EDITS = [
                 )}
 """,
     ),
+    # Scenes are drawn in a worker that only knew the fonts that come with Ether,
+    # so text in an uploaded font was shown in Noto Sans.
+    (
+        DRAWER,
+        """const customFonts = new Map<string, Promise<void>>();
+""",
+        """const customFonts = new Map<string, Promise<void>>();
+/** Loads an uploaded font where it is needed: in the page or in the drawing worker. */
+function loadCustomFont(id: string): Promise<void> {
+  let pending = customFonts.get(id);
+  if (!pending) {
+    pending = (async () => {
+      if (typeof FontFace === "undefined") return;
+      const url = `/ether/api/onair/assets/${id}`;
+      const response = await fetch(url, { headers: resourceHeaders(url) });
+      if (!response.ok) throw new Error("Font unavailable");
+      const face = new FontFace(`onair-${id}`, await response.arrayBuffer());
+      await face.load();
+      const fonts =
+        typeof document !== "undefined"
+          ? document.fonts
+          : (globalThis as unknown as { fonts: FontFaceSet }).fonts;
+      fonts.add(face);
+      // Plates drawn before now have the spare font.
+      staticFrames.clear();
+    })().catch(() => {
+      // Not on every frame, but do try again.
+      setTimeout(() => customFonts.delete(id), 5000);
+    });
+    customFonts.set(id, pending);
+  }
+  return pending;
+}
+""",
+    ),
+    (
+        DRAWER,
+        """      .map((id) => {
+        if (!customFonts.has(id))
+          customFonts.set(
+            id,
+            (async () => {
+              const url = `/ether/api/onair/assets/${id}`;
+              const response = await fetch(url, { headers: resourceHeaders(url) });
+              if (!response.ok) throw new Error("Font unavailable");
+              const face = new FontFace(`onair-${id}`, await response.arrayBuffer());
+              await face.load();
+              document.fonts.add(face);
+            })(),
+          );
+        return customFonts.get(id);
+      }),
+""",
+        "      .map(loadCustomFont),\n",
+    ),
+    (
+        DRAWER,
+        """  const visit = (ls: Layer[]) => {
+    for (const l of ls) {
+      collect(l.src, l.tintBlend === "silhouette");
+""",
+        """  const fonts = new Set<string>();
+  const collectFont = (value: Value | undefined) => {
+    if (hasKeyframes(value)) for (const [, key] of value.keys) collectFont(key);
+    else if (typeof value === "string") {
+      const id = normalizeFont(resolve(value, bindings));
+      if (assetDigest.test(id)) fonts.add(id);
+    }
+  };
+  const visit = (ls: Layer[]) => {
+    for (const l of ls) {
+      collect(l.src, l.tintBlend === "silhouette");
+      collectFont(l.font);
+""",
+    ),
+    (
+        DRAWER,
+        "  visit(doc.layers);\n  await Promise.all(\n    [...sources].map(",
+        "  visit(doc.layers);\n  await Promise.all([...fonts].map(loadCustomFont));\n  await Promise.all(\n    [...sources].map(",
+    ),
+    # On air, one letter missing from an uploaded font changed the font of the whole text.
+    (TEXT, "\tvar sfntBuffer sfnt.Buffer\n", "\tvar sfntBuffer sfnt.Buffer\n\tvar spare *opentype.Font\n"),
+    (
+        TEXT,
+        "\t\t\tif fallback != nil {\n\t\t\t\tparsed = fallback\n\t\t\t}\n",
+        "\t\t\tif r.b.Fonts[id] != nil {\n\t\t\t\tspare = fallback\n\t\t\t} else if fallback != nil {\n\t\t\t\tparsed = fallback\n\t\t\t}\n",
+    ),
+    (TEXT, "face, e := opentype.NewFace(parsed, ", "face, e := newFace(parsed, spare, "),
+    (TEXT, "face, _ = opentype.NewFace(parsed, ", "face, _ = newFace(parsed, spare, "),
+    # Three fonts of this list do not come with Ether; these do.
+    (INSPECTOR, '                ["bebasneue", t("Bebas Neue")],\n', '                ["inter", "Inter"],\n                ["archivoblack", "Archivo Black"],\n                ["fredoka", "Fredoka"],\n'),
+    (INSPECTOR, '                ["pressstart2p", t("Press Start 2P")],\n                ["rajdhani", t("Rajdhani")],\n', '                ["spacegrotesk", "Space Grotesk"],\n                ["vt323", "VT323"],\n'),
     # Menus of the design area stay inside the window.
     (DESIGN, "  Input,\n  Popover,\n  confirmDialog,\n", "  Input,\n  confirmDialog,\n"),
     (DESIGN, 'import { SubtabNav } from "../../../components/layout";\n', 'import { SubtabNav } from "../../../components/layout";\nimport { Popover } from "../../../components/FitPopover";\n'),
@@ -449,6 +543,9 @@ COPIES = [
     ("livetv/animated_overlay.go", "internal/livetv/animated_overlay.go"),
     ("livetv/green_key.go", "internal/livetv/green_key.go"),
     ("livetv/stremio_animated_overlay_test.go", "internal/livetv/stremio_animated_overlay_test.go"),
+    ("raster/font_fallback.go", "internal/onair/raster/font_fallback.go"),
+    ("raster/stremio_font_fallback_test.go", "internal/onair/raster/stremio_font_fallback_test.go"),
+    ("web/custom-fonts.test.ts", "web/src/pages/livetv/onair/custom-fonts.test.ts"),
     ("web/green-key.ts", "web/src/pages/livetv/onair/green-key.ts"),
     ("web/green-key.test.ts", "web/src/pages/livetv/onair/green-key.test.ts"),
     ("web/SceneVideoView.tsx", "web/src/pages/livetv/onair/SceneVideoView.tsx"),
