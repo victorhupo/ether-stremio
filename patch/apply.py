@@ -14,8 +14,26 @@ STREAM = "internal/frontends/stremio/stream.go"
 MANIFEST = "internal/frontends/stremio/frontend.go"
 SEARCH = "internal/newznab/client.go"
 CHANNELS = "internal/livetv/library_picture.go"
+BANDWIDTH = "internal/resolver/bandwidth.go"
 EDITS = [
     (CHANNELS, "\tfirstCopySoftwareKbps = 10000\n\tfirstCopyHardwareKbps = 20000\n", "\tfirstCopySoftwareKbps = 30000\n\tfirstCopyHardwareKbps = 30000\n"),
+    (
+        BANDWIDTH,
+        "\tif caps.MaxBitrateKbps <= 0 || r.Size <= 0 || title == nil || title.Runtime <= 0 {\n",
+        "\t// A pack's listing doesn't have the episode's size. On a channel's first try it\n"
+        "\t// competes with the copies that fit; playback then checks the episode's own file.\n"
+        "\tif r.Info.FullSeason && caps.BroadcastBitrateKbps >= stremioChannelKbps && caps.MaxBitrateKbps > 0 {\n"
+        "\t\treturn 1\n"
+        "\t}\n"
+        "\tif caps.MaxBitrateKbps <= 0 || r.Size <= 0 || title == nil || title.Runtime <= 0 {\n",
+    ),
+    (
+        BANDWIDTH,
+        "// Bandwidth fit precedes remembered availability and soft quality preferences.\n",
+        "// stremioChannelKbps is livetv.firstCopyKbps, the source limit of a channel's first try.\n"
+        "const stremioChannelKbps = 30000\n\n"
+        "// Bandwidth fit precedes remembered availability and soft quality preferences.\n",
+    ),
     (
         STREAM,
         '\t"github.com/braedonsaunders/ether/internal/frontend/kit/mediasafety"\n',

@@ -72,6 +72,10 @@ jobs:
             pacotes: ""
           - nome: limite
             pacotes: ""
+          - nome: canais-oficiais
+            pacotes: ""
+          - nome: escolha
+            pacotes: ./internal/resolver
     name: testes (${{ matrix.nome }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -91,7 +95,7 @@ jobs:
       - name: Formatação
         working-directory: ether
         run: |
-          out=$(gofmt -l internal/frontend/kit/livechannels internal/frontend/kit/streamlist internal/frontends/stremio internal/app/stremio_live_playback_test.go internal/sessions/stremio_release_list_test.go internal/newznab/client.go internal/newznab/season_packs.go internal/newznab/season_packs_test.go internal/livetv/library_picture.go internal/livetv/stremio_channel_limit_test.go internal/resolver/stremio_channel_limit_test.go)
+          out=$(gofmt -l internal/frontend/kit/livechannels internal/frontend/kit/streamlist internal/frontends/stremio internal/app/stremio_live_playback_test.go internal/sessions/stremio_release_list_test.go internal/newznab/client.go internal/newznab/season_packs.go internal/newznab/season_packs_test.go internal/livetv/library_picture.go internal/resolver/bandwidth.go internal/livetv/stremio_channel_limit_test.go internal/resolver/stremio_channel_limit_test.go)
           [ -z "$out" ] || { gofmt -d $out; exit 1; }
       - name: Testes
         if: matrix.pacotes != ''
@@ -114,7 +118,6 @@ jobs:
           export PATH="$PWD/dist/ffmpeg/linux-amd64:$PATH"
           go test -tags scorecard -count=1 -timeout 15m -v -run '^TestStremioLiveChannelPlays$' ./internal/app | tee ../canal.txt
           grep -q -- '--- PASS: TestStremioLiveChannelPlays' ../canal.txt
-      # Um teste oficial tem o limite antigo escrito nele; aqui ele usa o novo.
       - name: Limite dos canais
         if: matrix.nome == 'limite'
         working-directory: ether
@@ -122,11 +125,19 @@ jobs:
           GOEXPERIMENT: simd
         run: |
           set -euo pipefail
-          sed -i 's/least: 12000/least: 40000/; s/\[10000 12000\]/[30000 40000]/' internal/livetv/programme_source_test.go
           go vet ./internal/livetv ./internal/resolver
-          go test -count=1 -timeout 25m -v -run '^TestStremio(FirstCopyLimit|ChannelOpensTheViewersLanguage)$' ./internal/livetv ./internal/resolver | tee ../limite.txt
+          go test -count=1 -timeout 25m -v -run '^TestStremio(FirstCopyLimit|ChannelOpensTheOwnersLanguage)$' ./internal/livetv ./internal/resolver | tee ../limite.txt
           [ "$(grep -c -- '^--- PASS: TestStremio' ../limite.txt)" = 2 ]
-          go test -count=1 -timeout 25m -run 'Cop(y|ies)|Programme|Picture|Channel' ./internal/livetv ./internal/resolver
+      # Um teste oficial tem o limite antigo escrito nele; aqui ele usa o novo.
+      - name: Testes oficiais dos canais
+        if: matrix.nome == 'canais-oficiais'
+        working-directory: ether
+        env:
+          GOEXPERIMENT: simd
+        run: |
+          set -euo pipefail
+          sed -i 's/least: 12000/least: 40000/; s/\[10000 12000\]/[30000 40000]/' internal/livetv/programme_source_test.go
+          go test -count=1 -timeout 25m -run 'Cop(y|ies)|Programme|Picture|Channel' ./internal/livetv
       - name: Acesso simultâneo
         if: matrix.nome == 'stremio'
         working-directory: ether
