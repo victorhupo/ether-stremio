@@ -53,6 +53,8 @@ O addon ganha o catálogo "Canais ao vivo", do tipo TV, com os canais que a sua 
 
 Cada canal traz dois links. O primeiro é contínuo. O segundo, em HLS, serve para players que não abrem o primeiro, mas é interrompido depois de uma hora; aí basta abrir o canal de novo. No Stremio Web só há o HLS.
 
+Ao abrir um canal próprio, o Ether só aceita arquivos de até 10000 kbps (20000 com placa de vídeo), antes de olhar o idioma. Por isso, um episódio dublado maior perdia para um menor em inglês. Nesta versão o limite é 30000 kbps, perto de 3,6 GiB em um episódio de 23 minutos. De um pack, conta só o arquivo do episódio. Se o arquivo travar, o Ether troca por um menor.
+
 ## Atualizações
 
 Duas vezes por dia, a automação confere se saiu uma versão estável do Ether, aplica a mudança, roda os testes e gera a imagem. Se a mudança não encaixar ou algum teste falhar, `latest` continua na última versão que funcionou. O histórico fica em [VERSOES.md](VERSOES.md).

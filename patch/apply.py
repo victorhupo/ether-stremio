@@ -1,4 +1,4 @@
-"""Aplica a lista de lançamentos, os canais ao vivo e a busca de packs sobre o código oficial do Ether.
+"""Aplica a lista de lançamentos, os canais ao vivo, o limite dos canais e a busca de packs sobre o código oficial do Ether.
 
 Uso: python patch/apply.py <pasta do código do Ether>
 
@@ -13,7 +13,9 @@ HERE = pathlib.Path(__file__).resolve().parent
 STREAM = "internal/frontends/stremio/stream.go"
 MANIFEST = "internal/frontends/stremio/frontend.go"
 SEARCH = "internal/newznab/client.go"
+CHANNELS = "internal/livetv/library_picture.go"
 EDITS = [
+    (CHANNELS, "\tfirstCopySoftwareKbps = 10000\n\tfirstCopyHardwareKbps = 20000\n", "\tfirstCopySoftwareKbps = 30000\n\tfirstCopyHardwareKbps = 30000\n"),
     (
         STREAM,
         '\t"github.com/braedonsaunders/ether/internal/frontend/kit/mediasafety"\n',
@@ -85,6 +87,8 @@ EDITS = [
     ),
 ]
 COPIES = [
+    ("livetv/stremio_channel_limit_test.go", "internal/livetv/stremio_channel_limit_test.go"),
+    ("resolver/stremio_channel_limit_test.go", "internal/resolver/stremio_channel_limit_test.go"),
     ("app/stremio_live_playback_test.go", "internal/app/stremio_live_playback_test.go"),
     ("livechannels/livechannels.go", "internal/frontend/kit/livechannels/livechannels.go"),
     ("stremio/live_test.go", "internal/frontends/stremio/live_test.go"),
