@@ -22,6 +22,8 @@ SCHEDULE = "internal/livetv/guide_snapshot.go"
 ONAIR = "internal/livetv/onair.go"
 GRAPHICS = "internal/livetv/graphics_requests.go"
 PREVIEW = "internal/livetv/handler.go"
+START = "internal/livetv/broadcast_start.go"
+WARM = "internal/app/livetv.go"
 JELLYFIN = "internal/frontends/mediabrowser/livetv.go"
 GRID = "web/src/pages/livetv/GuideGrid.tsx"
 EDITS = [
@@ -52,6 +54,18 @@ EDITS = [
         PREVIEW,
         "\t\tps, err := s.scheduleWithStrips(r.Context(), s.graphicsChannel(c), from, until)\n\t\townerResult(w, ps, err)\n",
         "\t\tps, err := s.scheduleWithStrips(r.Context(), s.graphicsChannel(c), from, until)\n\t\townerResult(w, s.withSeriesNames(r.Context(), ps), err)\n",
+    ),
+    # The first try's limit also holds for the next ones and for what is prepared ahead.
+    # With the original 3000 kbps a second try lost the dubbed copy and the season pack.
+    (
+        START,
+        "\t\t\t_, sourceKbps := baselineFull(l.picture.hardware)\n",
+        "\t\t\tsourceKbps := firstCopyKbps(l.picture.hardware)\n",
+    ),
+    (
+        WARM,
+        "MaxBitrateKbps: 6000, BroadcastBitrateKbps: 6000, ",
+        "MaxBitrateKbps: 30000, BroadcastBitrateKbps: 30000, ",
     ),
     (
         JELLYFIN,
