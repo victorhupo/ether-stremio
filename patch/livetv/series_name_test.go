@@ -16,12 +16,13 @@ func TestStremioChannelNamesTheSeries(t *testing.T) {
 		episode: {Key: episode, Type: core.TypeEpisode, Title: "Give It Up", ShowKey: core.ShowKey(7), ShowTitle: "Dance Show", Season: 1, Episode: 3, Runtime: 23 * time.Minute},
 		movie:   {Key: movie, Type: core.TypeMovie, Title: "A Film", Runtime: 90 * time.Minute},
 	}
-	s := testService(t, Options{Catalog: &policyCatalog{titles: titles}, Now: func() time.Time { return now }})
+	s := testService(t, Options{Catalog: &policyCatalog{titles: titles}, Graphics: testGraphics{}, Now: func() time.Time { return now }})
 	c := testChannel()
 	c.Mode, c.Epoch = "order", now.Add(-time.Minute)
+	c.Look = &ChannelLook{LookID: "look", UpNext: true, Placement: "insert"}
 	c.Items = []Item{
-		{Key: episode, Title: "Give It Up", ShowKey: core.ShowKey(7), MediaType: "episode", Season: 1, Episode: 3, DurationMS: 23 * 60000},
 		{Key: movie, Title: "A Film", MediaType: "movie", DurationMS: 90 * 60000},
+		{Key: episode, Title: "Give It Up", ShowKey: core.ShowKey(7), MediaType: "episode", Season: 1, Episode: 3, DurationMS: 23 * 60000},
 	}
 	c, err := s.SaveChannel(t.Context(), c)
 	if err != nil {
@@ -48,6 +49,27 @@ func TestStremioChannelNamesTheSeries(t *testing.T) {
 		if !seen[episode] || !seen[movie] {
 			t.Errorf("%s: schedule without both titles", kind)
 		}
+	}
+	// The movie is on and the episode comes next. These read the saved lineup.
+	for moment, want := range map[string]map[string]string{
+		"upnext":     {"next.title": "Dance Show", "next.meta": "S1 E3 · Give It Up"},
+		"lowerthird": {"next.title": "Dance Show"},
+		"back":       {"now.title": "Dance Show", "now.meta": "S1 E3 · Give It Up"},
+		"tonight":    {"list[0].title": "Dance Show", "list[0].meta": "S1 E3 · Give It Up", "list[1].title": "A Film"},
+	} {
+		bind := s.clipRequest(c, Programme{Start: now, End: now.Add(8 * time.Second), Item: Item{Slate: moment}}).Bind
+		for slot, text := range want {
+			if bind[slot] != text {
+				t.Errorf("%s: %s is %q, want %q", moment, slot, bind[slot], text)
+			}
+		}
+	}
+	s.mu.Lock()
+	s.noteWatchedLocked(c.ID)
+	s.mu.Unlock()
+	ahead := s.GraphicsRequests(t.Context(), "")
+	if len(ahead) == 0 || ahead[0].Moment != "upnext" || ahead[0].Bind["next.title"] != "Dance Show" {
+		t.Errorf("graphics made ahead: %+v", ahead)
 	}
 	for _, it := range []Item{ItemFromTitle(*titles[episode]), personalItem(*titles[episode])} {
 		if it.Title != "Dance Show" || it.ShowTitle != "Dance Show" || it.EpisodeTitle != "Give It Up" {

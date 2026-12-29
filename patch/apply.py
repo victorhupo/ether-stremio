@@ -19,6 +19,9 @@ RESOLVER = "internal/resolver/resolver.go"
 PREFLIGHT = "internal/playback/swap_preflight.go"
 ITEMS = "internal/livetv/service.go"
 SCHEDULE = "internal/livetv/guide_snapshot.go"
+ONAIR = "internal/livetv/onair.go"
+GRAPHICS = "internal/livetv/graphics_requests.go"
+PREVIEW = "internal/livetv/handler.go"
 JELLYFIN = "internal/frontends/mediabrowser/livetv.go"
 GRID = "web/src/pages/livetv/GuideGrid.tsx"
 EDITS = [
@@ -33,6 +36,22 @@ EDITS = [
         "\t\t\t\t\tps[i].Item = withSeriesName(ps[i].Item, *t)\n"
         "\t\t\t\t}\n"
         "\t\t\t\tp := ps[i]\n\t\t\t\tif p.Item.EnforcementRating == \"\" && facts[p.Item.Key] != nil {\n",
+    ),
+    # These plan straight from the saved lineup: "up next", graphics made ahead, and the panel's preview.
+    (
+        ONAIR,
+        "\t\tupcoming = Schedule(c, p.Start, p.End.Add(24*time.Hour))\n",
+        "\t\tupcoming = s.withSeriesNames(s.serviceContext(), Schedule(c, p.Start, p.End.Add(24*time.Hour)))\n",
+    ),
+    (
+        GRAPHICS,
+        "\t\t\tsnapshot := Schedule(c, now, now.Add(podHorizon+24*time.Hour))\n",
+        "\t\t\tsnapshot := s.withSeriesNames(ctx, Schedule(c, now, now.Add(podHorizon+24*time.Hour)))\n",
+    ),
+    (
+        PREVIEW,
+        "\t\tps, err := s.scheduleWithStrips(r.Context(), s.graphicsChannel(c), from, until)\n\t\townerResult(w, ps, err)\n",
+        "\t\tps, err := s.scheduleWithStrips(r.Context(), s.graphicsChannel(c), from, until)\n\t\townerResult(w, s.withSeriesNames(r.Context(), ps), err)\n",
     ),
     (
         JELLYFIN,

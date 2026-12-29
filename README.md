@@ -57,7 +57,7 @@ Ao abrir um canal próprio, o Ether só aceita arquivos de até 10000 kbps (2000
 
 Com "Video transcoding" desligado, o Ether original recusa arquivos 1080p em um canal de 720p, embora o painel diga que a TV ao vivo não é afetada. Nesta versão, os canais ignoram essa opção; ela continua valendo para filmes e séries.
 
-Nos canais próprios, o guia e os gráficos mostram o nome da série como título, com a temporada e o nome do episódio ao lado. O Ether original mostra só o nome do episódio. Os canais já criados mudam sozinhos.
+Nos canais próprios, o guia e os gráficos mostram o nome da série como título, com a temporada e o nome do episódio ao lado, também no aviso do próximo programa. O Ether original mostra só o nome do episódio. Os canais já criados mudam sozinhos.
 
 ## Atualizações
 
