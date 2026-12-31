@@ -53,6 +53,10 @@ TIMELINE = "web/src/pages/livetv/onair/editor/Timeline.tsx"
 INSPECTOR = "web/src/pages/livetv/onair/editor/Inspector.tsx"
 INSERT = "web/src/pages/livetv/onair/editor/InsertBar.tsx"
 LAYERS = "web/src/components/studio/StudioLayers.tsx"
+SCENE = "internal/onair/scene/scene.go"
+REPAIR = "internal/onair/repair.go"
+PLAYOUT = "internal/onair/playout.go"
+LOOKTAB = "web/src/pages/livetv/onair/LookTab.tsx"
 PORTUGUESE = "web/src/i18n/locales/pt-BR.json"
 EDITS = [
     (CHANNELS, "\tfirstCopySoftwareKbps = 10000\n\tfirstCopyHardwareKbps = 20000\n", "\tfirstCopySoftwareKbps = 30000\n\tfirstCopyHardwareKbps = 30000\n"),
@@ -331,6 +335,8 @@ EDITS = [
         '{\n  "m_',
         '{\n'
         '  "m_0325c6e084e3bd": "Remover o fundo verde",\n'
+        '  "m_1c7e7e07a32853": "Bloco de texto",\n'
+        '  "m_0083d5d3a24d34": "A cena de logo de canto deste visual tem arte própria e vai ao ar como foi desenhada. Só as opções de sumir nos intervalos e nos créditos valem.",\n'
         '  "m_022711b18a83a1": "Depois do próximo: programa",\n'
         '  "m_125e1941e59610": "Depois do próximo: horário",\n'
         '  "m_1b4ec0df9e0906": "Depois do próximo: pôster",\n'
@@ -673,6 +679,292 @@ function loadCustomFont(id: string): Promise<void> {
         '    ["next.backdrop", t("Next backdrop"), Image],\n',
         '    ["next.backdrop", t("Next backdrop"), Image],\n    ["later.title", t("Later programme"), Text],\n    ["later.time", t("Later start time"), Clock],\n    ["later.poster", t("Later poster"), Image],\n    ["later.backdrop", t("Later backdrop"), Image],\n',
     ),
+    # Text blocks: any text fits the box it was given.
+    (SCENE, "\tMaxLines    int        `json:\"maxLines,omitempty\"`\n", "\tMaxLines    int        `json:\"maxLines,omitempty\"`\n\tVAlign      string     `json:\"valign,omitempty\"` // of the text in a box\n"),
+    (SCENE, '!one(l.Fit, " shrink wrap clip cover contain")', '!one(l.Fit, " shrink wrap clip cover contain box") || !one(l.VAlign, " top middle bottom")'),
+    (REPAIR, '"fit": true, "maxLines": true,', '"fit": true, "valign": true, "maxLines": true,'),
+    (REPAIR, '\t\tcleanEnum(lm, "fit", "shrink wrap clip", map', '\t\tcleanEnum(lm, "fit", "shrink wrap clip box", map'),
+    (REPAIR, '\tcleanEnum(lm, "fillRule",', '\tcleanEnum(lm, "valign", "top middle bottom", map[string]string{"center": "middle"})\n\tcleanEnum(lm, "fillRule",'),
+    (REPAIR, 'if ltype == "text" && strOr(lm["align"], "") == "center" {', 'if ltype == "text" && strOr(lm["fit"], "") != "box" && strOr(lm["align"], "") == "center" {'),
+    (
+        TEXT,
+        "\tfor _, b := range l.Behave {\n\t\tif p := b.Typewriter; p != nil {\n\t\t\tn := int(max(0, math.Floor((r.t-p.Start)/max(.001, p.Step))+1))\n",
+        "\tboxW, boxH, typed := 0.0, 0.0, math.MaxInt\n"
+        '\tif l.Fit == "box" {\n'
+        "\t\tboxW, boxH = r.n(l.W, 0), r.n(l.H, 0)\n"
+        "\t}\n"
+        "\tboxed := boxW > 0 && boxH > 0\n"
+        "\tif boxed {\n"
+        "\t\tl.MaxWidth = 0\n"
+        "\t}\n"
+        "\tfor _, b := range l.Behave {\n\t\tif p := b.Typewriter; p != nil {\n\t\t\tn := int(max(0, math.Floor((r.t-p.Start)/max(.001, p.Step))+1))\n"
+        "\t\t\tif boxed {\n"
+        "\t\t\t\ttyped = min(typed, n)\n"
+        "\t\t\t\tcontinue\n"
+        "\t\t\t}\n",
+    ),
+    (
+        TEXT,
+        "\tif l.MaxLines > 0 && len(lines) > l.MaxLines {\n",
+        "\tbase := 0.0 // of the first line\n"
+        "\tif boxed {\n"
+        "\t\tratio, fitted := fitTextBox(text, boxW, boxH, size, track, l.MaxLines, func(s string) float64 {\n"
+        "\t\t\treturn float64(font.MeasureString(face, s)) / 64 / density\n"
+        "\t\t})\n"
+        "\t\tif ratio < 1 {\n"
+        "\t\t\tsize *= ratio\n"
+        "\t\t\ttrack *= ratio\n"
+        "\t\t\tface.Close()\n"
+        "\t\t\tface, _ = newFace(parsed, spare, &opentype.FaceOptions{Size: size * density, DPI: 72, Hinting: font.HintingNone})\n"
+        "\t\t\tif face == nil {\n"
+        "\t\t\t\treturn nil\n"
+        "\t\t\t}\n"
+        "\t\t}\n"
+        "\t\tlines = typedLines(fitted, typed)\n"
+        "\t\tbase = size * boxFirstLine\n"
+        "\t\tswitch space := boxH - boxTextHeight(len(lines), size); l.VAlign {\n"
+        '\t\tcase "top":\n'
+        '\t\tcase "bottom":\n'
+        "\t\t\tbase += space\n"
+        "\t\tdefault:\n"
+        "\t\t\tbase += space / 2\n"
+        "\t\t}\n"
+        "\t}\n"
+        "\tif !boxed && l.MaxLines > 0 && len(lines) > l.MaxLines {\n",
+    ),
+    (TEXT, "transformedBounds(m, inv, x0, -size, x1, float64(mask.Rect.Dy())/density-size, limit)", "transformedBounds(m, inv, x0, base-size, x1, float64(mask.Rect.Dy())/density+base-size, limit)"),
+    (TEXT, "(p.y+size)*density", "(p.y-base+size)*density"),
+    (DRAWER, "  maxLines?: number;\n", "  maxLines?: number;\n  /** Of the text in a box: top, middle or bottom. */\n  valign?: string;\n"),
+    (
+        DRAWER,
+        "  let track = n(l.track);\n  for (const b of l.behave ?? [])\n    if (b.typewriter)\n      value = [...value]\n",
+        "  let track = n(l.track);\n"
+        '  const boxW = l.fit === "box" ? n(l.w) : 0,\n'
+        '    boxH = l.fit === "box" ? n(l.h) : 0;\n'
+        "  const boxed = boxW > 0 && boxH > 0;\n"
+        "  let typed = Infinity;\n"
+        "  for (const b of l.behave ?? [])\n"
+        "    if (b.typewriter && boxed)\n"
+        "      typed = Math.min(\n"
+        "        typed,\n"
+        "        Math.max(\n"
+        "          0,\n"
+        "          Math.floor((t - (b.typewriter.start ?? 0)) / Math.max(0.001, b.typewriter.step ?? 0)) + 1,\n"
+        "        ),\n"
+        "      );\n"
+        "    else if (b.typewriter)\n      value = [...value]\n",
+    ),
+    (
+        DRAWER,
+        '  if (l.fit === "shrink" && l.maxWidth && measure(value) > l.maxWidth) {\n',
+        "  if (boxed) {\n"
+        "    const width = (word: string) => c.measureText(word).width;\n"
+        "    const fitted = fitTextBox(value, boxW, boxH, size, track, l.maxLines ?? 0, width);\n"
+        "    size *= fitted.ratio;\n"
+        "    track *= fitted.ratio;\n"
+        "    setFont();\n"
+        "    const lines = typedLines(fitted.lines, typed);\n"
+        "    const space = boxH - textHeight(lines.length, size);\n"
+        "    return {\n"
+        "      lines,\n"
+        "      widths: lines.map(measure),\n"
+        "      size,\n"
+        "      track,\n"
+        "      font: c.font,\n"
+        "      boxed,\n"
+        "      /** The first line's baseline. */\n"
+        "      base:\n"
+        '        size * FIRST_LINE + (l.valign === "top" ? 0 : l.valign === "bottom" ? space : space / 2),\n'
+        '      x: l.align === "center" ? -boxW / 2 : l.align === "right" ? -boxW : 0,\n'
+        "      y: 0,\n"
+        "      w: boxW,\n"
+        "      h: boxH,\n"
+        "    };\n"
+        "  }\n"
+        '  if (l.fit === "shrink" && l.maxWidth && measure(value) > l.maxWidth) {\n',
+    ),
+    (DRAWER, "    font: c.font,\n    x: l.align", "    font: c.font,\n    boxed,\n    base: 0,\n    x: l.align"),
+    (DRAWER, "const { lines, widths, size, track, font } = measureText(", "const { lines, widths, size, track, font, boxed, base } = measureText("),
+    (DRAWER, '    if (l.maxWidth && l.align !== "center"', '    if (l.maxWidth && !boxed && l.align !== "center"'),
+    (DRAWER, "c.fillText(line, x, i * size * 1.15);", "c.fillText(line, x, base + i * size * 1.15);"),
+    (DRAWER, "c.fillText(ch, x, i * size * 1.15);", "c.fillText(ch, x, base + i * size * 1.15);"),
+    (DRAWER, 'import type { Bindings, Look } from "./model";\n', 'import type { Bindings, Look } from "./model";\nimport { FIRST_LINE, fitTextBox, textHeight, typedLines } from "./text-box";\n'),
+    (CANVAS, 'import { layerBounds } from "./scene-bounds";\n', 'import { layerBounds } from "./scene-bounds";\nimport { isTextBlock, toTextBlock } from "./text-block";\nimport { FIRST_LINE } from "../text-box";\n'),
+    (CANVAS, "        let anchor = { x: original.anchor.x, y: original.anchor.y };\n", "        let anchor = { x: original.anchor.x, y: original.anchor.y };\n        let block: Layer | undefined;\n"),
+    (
+        CANVAS,
+        "        } else {\n          const side = g.mode.slice(7),\n",
+        "        } else {\n"
+        "          // The handles change a text's box, and the text adjusts to it.\n"
+        '          if (l.type === "text" && original.text) {\n'
+        "            block = l;\n"
+        "            if (!isTextBlock(l, p.bindings, p.time)) {\n"
+        "              block = { ...l, ...toTextBlock(l, original.text, p.bindings, p.time) };\n"
+        "              const corner = new DOMMatrix(original.matrix).transformPoint({\n"
+        "                x: 0,\n"
+        "                y: -FIRST_LINE * original.text.size,\n"
+        "              });\n"
+        "              anchor = { x: corner.x, y: corner.y };\n"
+        "            }\n"
+        "          }\n"
+        "          const side = g.mode.slice(7),\n",
+    ),
+    (
+        CANVAS,
+        '          patch = {\n            ...editValue(l, "scaleX", n("scaleX", 1) * sx, p.time),\n            ...editValue(l, "scaleY", n("scaleY", 1) * sy, p.time),\n          };\n',
+        "          const stretch = (key: \"w\" | \"h\", by: number) =>\n"
+        "            editValue(\n"
+        "              block!,\n"
+        "              key,\n"
+        "              Math.max(8, Number(evaluate(block![key], p.bindings, p.time)) * by),\n"
+        "              p.time,\n"
+        "            );\n"
+        "          patch = block\n"
+        '            ? { ...block, ...stretch("w", sx), ...stretch("h", sy) }\n'
+        "            : {\n"
+        '                ...editValue(l, "scaleX", n("scaleX", 1) * sx, p.time),\n'
+        '                ...editValue(l, "scaleY", n("scaleY", 1) * sy, p.time),\n'
+        "              };\n",
+    ),
+    (
+        CANVAS,
+        '          ...editValue(l, "x", local.x, p.time),\n          ...editValue(l, "y", local.y, p.time),\n',
+        '          ...editValue(block ?? l, "x", local.x, p.time),\n          ...editValue(block ?? l, "y", local.y, p.time),\n',
+    ),
+    (
+        INSERT,
+        "      fill: \"{text}\",\n      w: undefined,\n      h: undefined,\n",
+        "      fill: \"{text}\",\n      fit: \"box\",\n      x: 560,\n      w: 800,\n      h: 120,\n",
+    ),
+    (
+        INSERT,
+        "                  size: 60,\n                  fill: \"{text}\",\n",
+        "                  size: 60,\n                  fill: \"{text}\",\n"
+        "                  ...(slot.includes(\"poster\") || slot.includes(\"backdrop\")\n"
+        "                    ? {}\n"
+        "                    : slot.endsWith(\".title\")\n"
+        "                      ? { fit: \"box\", x: 560, w: 800, h: 140 }\n"
+        "                      : { fit: \"box\", h: 80 }),\n",
+    ),
+    (INSPECTOR, 'import { layerBounds } from "./scene-bounds";\n', 'import { layerBounds } from "./scene-bounds";\nimport { alignTextBlock, fromTextBlock, toTextBlock } from "./text-block";\n'),
+    (
+        INSPECTOR,
+        '      (key === "w" || key === "h") && ["path", "text", "group"].includes(layer.type)\n',
+        '      (key === "w" || key === "h") && !block && ["path", "text", "group"].includes(layer.type)\n',
+    ),
+    (
+        INSPECTOR,
+        "  const number = (key: keyof Layer) => {\n",
+        "  // A text inside a box keeps the box's size.\n"
+        '  const block = layer.type === "text" && layer.fit === "box";\n'
+        "  const measured = () =>\n"
+        "    layerBounds(p.scene.document, bindings, time).find((b) => b.id === layer.id)?.text;\n"
+        "  const setFit = (fit: string) => {\n"
+        "    const text = measured();\n"
+        '    if (layer.type !== "text" || !text || block === (fit === "box")) set("fit", fit);\n'
+        '    else if (fit === "box") patch(toTextBlock(layer, text, bindings, time, layer.maxWidth));\n'
+        "    else patch(fromTextBlock(layer, fit, text, bindings, time));\n"
+        "  };\n"
+        "  const number = (key: keyof Layer) => {\n",
+    ),
+    (
+        INSPECTOR,
+        '      if (size) {\n        set(key === "w"',
+        "      if (size?.text) {\n"
+        "        patch({\n"
+        "          ...toTextBlock(layer, size.text, bindings, time),\n"
+        '          [key]: Math.max(8, v / Math.max(0.01, n("scale", 1))),\n'
+        "        });\n"
+        "        return;\n"
+        "      }\n"
+        '      if (size) {\n        set(key === "w"',
+    ),
+    (INSPECTOR, "  const choice = (key: keyof Layer, label: string, options: [string, string][]) => (\n", "  const choice = (\n    key: keyof Layer,\n    label: string,\n    options: [string, string][],\n    pick = (value: string) => set(key, value),\n  ) => (\n"),
+    (INSPECTOR, "        onChange={(e) => set(key, e.target.value)}\n      >\n        {options.map(", "        onChange={(e) => pick(e.target.value)}\n      >\n        {options.map("),
+    (
+        INSPECTOR,
+        '            {(["size", "weight", "track", "maxWidth", "maxLines"] as const).map(number)}\n',
+        '            {(["size", "weight", "track", "maxWidth", "maxLines"] as const)\n'
+        '              .filter((key) => !block || key !== "maxWidth")\n'
+        "              .map(number)}\n",
+    ),
+    (
+        INSPECTOR,
+        '            {choice("align", t("Align"), [\n              ["left", t("Left")],\n              ["center", t("Centre")],\n              ["right", t("Right")],\n            ])}\n            {choice("fit", t("Fit"), [\n              ["shrink", t("Shrink")],\n              ["wrap", t("Wrap")],\n              ["clip", t("Clip")],\n            ])}\n',
+        "            {choice(\n"
+        '              "align",\n'
+        '              t("Align"),\n'
+        "              [\n"
+        '                ["left", t("Left")],\n'
+        '                ["center", t("Centre")],\n'
+        '                ["right", t("Right")],\n'
+        "              ],\n"
+        "              (align) =>\n"
+        "                block\n"
+        "                  ? patch(alignTextBlock(layer, align as CanvasTextAlign, bindings, time))\n"
+        '                  : set("align", align),\n'
+        "            )}\n"
+        "            {choice(\n"
+        '              "fit",\n'
+        '              t("Fit"),\n'
+        "              [\n"
+        '                ["shrink", t("Shrink")],\n'
+        '                ["wrap", t("Wrap")],\n'
+        '                ["clip", t("Clip")],\n'
+        '                ...(layer.type === "text" ? [["box", t("Text box")] as [string, string]] : []),\n'
+        "              ],\n"
+        "              setFit,\n"
+        "            )}\n"
+        "            {block &&\n"
+        '              choice("valign", t("Vertical align"), [\n'
+        '                ["middle", t("Middle")],\n'
+        '                ["top", t("Top")],\n'
+        '                ["bottom", t("Bottom")],\n'
+        "              ])}\n",
+    ),
+    # A corner logo drawn in the editor airs as drawn.
+    (
+        PLAYOUT,
+        "\t\tconfigureBug(&j.Doc, b, logo)\n",
+        '\t\tif drawnBug(j.Doc.Layers, b.Source == "logo" && logo != "") {\n'
+        '\t\t\tdrawn := StyleScene{Role: "bug", Document: j.Doc}\n'
+        "\t\t\tcleanOverlayScene(&drawn)\n"
+        "\t\t\tj.Doc = drawn.Document\n"
+        "\t\t} else {\n"
+        "\t\t\tconfigureBug(&j.Doc, b, logo)\n"
+        "\t\t}\n",
+    ),
+    (OVERLAY, "source.Overlay(ctx, request)", "source.Overlay(p.s.withOnAirLogo(ctx, c, moment), request)"),
+    (
+        SAMPLES,
+        "\t\t\tb, _, e := a.onairArtworkBytes(ctx, ref)\n",
+        "\t\t\tload := a.onairArtworkBytes\n"
+        "\t\t\tif livetv.IsOnAirLogo(ctx, ref) {\n"
+        "\t\t\t\tvar cancel context.CancelFunc\n"
+        "\t\t\t\tctx, cancel = context.WithTimeout(ctx, 10*time.Second)\n"
+        "\t\t\t\tdefer cancel()\n"
+        "\t\t\t\tload = a.images.GetUntrustedURL\n"
+        "\t\t\t}\n"
+        "\t\t\tb, _, e := load(ctx, ref)\n",
+    ),
+    (DESIGN, 'import { BugControls } from "./BugControls";\n', 'import { BugControls } from "./BugControls";\nimport { drawnBug } from "./drawn-bug";\n'),
+    (
+        DESIGN,
+        '              <h2 className="font-semibold">{t("Corner logo")}</h2>\n',
+        '              <h2 className="font-semibold">{t("Corner logo")}</h2>\n'
+        "              {drawnBug(draft) && (\n"
+        '                <p className="text-sm text-fg-muted">\n                  {t(\n                    "This style’s corner logo scene has its own artwork, so it airs exactly as drawn. Only the fade options apply.",\n                  )}\n                </p>\n'
+        "              )}\n",
+    ),
+    (LOOKTAB, 'import { BugControls, ', 'import { drawnBug } from "./drawn-bug";\nimport { BugControls, '),
+    (
+        LOOKTAB,
+        "          {settings.bug ? (\n            <BugControls\n",
+        "          {drawnBug(look) && (\n"
+        '            <p className="text-sm text-fg-muted">\n              {t(\n                "This style’s corner logo scene has its own artwork, so it airs exactly as drawn. Only the fade options apply.",\n              )}\n            </p>\n'
+        "          )}\n"
+        "          {settings.bug ? (\n            <BugControls\n",
+    ),
     # Menus of the design area stay inside the window.
     (DESIGN, "  Input,\n  Popover,\n  confirmDialog,\n", "  Input,\n  confirmDialog,\n"),
     (DESIGN, 'import { SubtabNav } from "../../../components/layout";\n', 'import { SubtabNav } from "../../../components/layout";\nimport { Popover } from "../../../components/FitPopover";\n'),
@@ -701,6 +993,15 @@ COPIES = [
     ("onair/overlay_mixer.go", "internal/onair/overlay_mixer.go"),
     ("onair/stremio_overlay_mixer_test.go", "internal/onair/stremio_overlay_mixer_test.go"),
     ("raster/over.go", "internal/onair/raster/over.go"),
+    ("raster/text_box.go", "internal/onair/raster/text_box.go"),
+    ("raster/stremio_text_box_test.go", "internal/onair/raster/stremio_text_box_test.go"),
+    ("onair/drawn_bug.go", "internal/onair/drawn_bug.go"),
+    ("onair/stremio_drawn_bug_test.go", "internal/onair/stremio_drawn_bug_test.go"),
+    ("livetv/onair_logo.go", "internal/livetv/onair_logo.go"),
+    ("web/text-box.ts", "web/src/pages/livetv/onair/text-box.ts"),
+    ("web/text-box.test.ts", "web/src/pages/livetv/onair/text-box.test.ts"),
+    ("web/text-block.ts", "web/src/pages/livetv/onair/editor/text-block.ts"),
+    ("web/drawn-bug.ts", "web/src/pages/livetv/onair/drawn-bug.ts"),
     ("scene/over_video.go", "internal/onair/scene/over_video.go"),
     ("scene/stremio_over_video_test.go", "internal/onair/scene/stremio_over_video_test.go"),
     ("web/scene-backdrop.ts", "web/src/pages/livetv/onair/scene-backdrop.ts"),

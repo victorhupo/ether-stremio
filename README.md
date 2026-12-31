@@ -69,6 +69,10 @@ Nos vínculos de dados há também o programa depois do próximo: título, horá
 
 Uma fonte enviada por você aparece nos textos do editor; no Ether original, a tela mostrava Noto Sans no lugar dela. No canal, se faltar uma letra na fonte, só essa letra usa Noto Sans, e não o texto inteiro.
 
+No editor, os textos são blocos: as alças mudam o tamanho do bloco, e o texto quebra em linhas e diminui até caber nele, seja qual for o título. "Tamanho" é o maior tamanho das letras. No Ether original, as alças esticam o texto do momento, e um título maior passa do limite. Um texto antigo vira bloco quando você puxa uma alça, muda a largura ou a altura, ou escolhe "Bloco de texto" em "Ajuste". O Ether original não abre um estilo que tenha blocos.
+
+Uma cena "Logo de canto" com imagem ou texto próprio vai ao ar como foi desenhada, parada. O Ether original a troca pela logo do estilo ou pelo nome do canal. Um endereço em "URL do logotipo" do canal também vale para a logo de canto.
+
 ## Atualizações
 
 Duas vezes por dia, a automação confere se saiu uma versão estável do Ether, aplica a mudança, roda os testes e gera a imagem. Se a mudança não encaixar ou algum teste falhar, `latest` continua na última versão que funcionou. O histórico fica em [VERSOES.md](VERSOES.md).
