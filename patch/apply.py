@@ -1398,6 +1398,36 @@ export function clipArtwork(l: Layer, bindings: SceneBindings): Layer {
       )}
       {layer.type === "video" && !clipSlot(layer) && (
 '''),
+    # The background video's settings: one on each line.
+    (PICKER, 'import { Button, Select, Switch, Input } from', 'import { Button, Select, Input } from'),
+    (PICKER, 'import { ChromaKey } from "./ChromaKey";\n', 'import { ChromaKey } from "./ChromaKey";\nimport { SwitchRow } from "./SwitchRow";\n'),
+    (PICKER, '          <label>\n            {t("Start offset")}\n', '          <label className="block space-y-1 text-xs">\n            <span>{t("Start offset")}</span>\n'),
+    (PICKER, '''          <label>
+            {t("Crossfade")}
+            <Switch
+              checked={!!video.crossfade}
+              onChange={(e) => patch({ crossfade: e.target.checked })}
+            />
+          </label>
+''', '''          <SwitchRow
+            label={t("Crossfade")}
+            checked={!!video.crossfade}
+            onChange={(crossfade) => patch({ crossfade })}
+          />
+'''),
+    (PICKER, '''            <label>
+              {t("Video sound")}
+              <Switch
+                checked={!!video.sound}
+                onChange={(e) => patch({ sound: e.target.checked || undefined })}
+              />
+            </label>
+''', '''            <SwitchRow
+              label={t("Video sound")}
+              checked={!!video.sound}
+              onChange={(on) => patch({ sound: on || undefined })}
+            />
+'''),
 ]
 COPIES = [
     ("onair/background_sound.go", "internal/onair/background_sound.go"),
@@ -1465,6 +1495,7 @@ COPIES = [
     ("web/layer-videos.ts", "web/src/pages/livetv/onair/layer-videos.ts"),
     ("web/layer-videos.test.ts", "web/src/pages/livetv/onair/layer-videos.test.ts"),
     ("web/video-frames.ts", "web/src/pages/livetv/onair/editor/video-frames.ts"),
+    ("web/SwitchRow.tsx", "web/src/pages/livetv/onair/editor/SwitchRow.tsx"),
     ("web/VideoLayerPanel.tsx", "web/src/pages/livetv/onair/editor/VideoLayerPanel.tsx"),
     ("web/ProgrammeClipPanel.tsx", "web/src/pages/livetv/onair/editor/ProgrammeClipPanel.tsx"),
     ("web/programme-clip.test.tsx", "web/src/pages/livetv/onair/editor/programme-clip.test.tsx"),

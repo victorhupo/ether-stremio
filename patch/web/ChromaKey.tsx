@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Button, Input, Switch } from "@braedonsaunders/appkit-ui";
+import { Button, Input } from "@braedonsaunders/appkit-ui";
 import { Pipette } from "lucide-react";
 import { NativeColorPicker } from "../../../../components/ColorPicker";
 import { t } from "../../../../i18n";
 import { DEFAULT_KEY_COLOR, DEFAULT_KEY_STRENGTH, sampleColor } from "../color-key";
 import type { SceneVideo } from "../studio-model";
+import { SwitchRow } from "./SwitchRow";
 
 /** The colour that a video is without. */
 export type KeyFields = Pick<SceneVideo, "keyGreen" | "keyColor" | "keyStrength">;
@@ -57,13 +58,11 @@ export function ChromaKey({
   };
   return (
     <div className="space-y-2">
-      <label>
-        {t("Remove a background colour (chroma key)")}
-        <Switch
-          checked={!!video.keyGreen}
-          onChange={(e) => onChange({ keyGreen: e.target.checked || undefined })}
-        />
-      </label>
+      <SwitchRow
+        label={t("Remove a background colour (chroma key)")}
+        checked={!!video.keyGreen}
+        onChange={(on) => onChange({ keyGreen: on || undefined })}
+      />
       {video.keyGreen ? (
         <>
           <div className="flex items-center gap-2">
@@ -112,7 +111,7 @@ export function ChromaKey({
               </div>
             </div>
           ) : null}
-          <label className="block">
+          <label className="block space-y-1 text-xs">
             {t("Strength")} {strength}%
             <Input
               type="range"
