@@ -92,6 +92,7 @@ func TestStremioProgrammeClipsAreMadeAhead(t *testing.T) {
 	c := testChannel()
 	c.Mode, c.Epoch = "order", now.Add(-time.Minute)
 	c.Look = &ChannelLook{LookID: "look", UpNext: true, Placement: "insert"}
+	c.Items = nil
 	for _, key := range []core.RatingKey{second, episode(2, 3), film} {
 		c.Items = append(c.Items, ItemFromTitle(*titles[key]))
 	}
