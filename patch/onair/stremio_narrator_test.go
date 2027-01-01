@@ -227,7 +227,10 @@ func TestStremioNarratorSpeaksOnAir(t *testing.T) {
 	}
 	eventually(t, "the progress", func() bool { v := status(); return v.Status == "working" && v.Progress == 40 })
 	close(hold)
-	eventually(t, "the end of the test", func() bool { v := status(); return v.Status == "done" && v.Progress == 100 && v.DurationMS > 950 && v.DurationMS < 1050 })
+	eventually(t, "the end of the test", func() bool {
+		v := status()
+		return v.Status == "done" && v.Progress == 100 && v.DurationMS > 950 && v.DurationMS < 1050
+	})
 	if code, b = call(t, h, "GET", "/narrator/tests/"+test.ID+"/audio", "", nil); code != http.StatusOK || string(b[:4]) != "RIFF" || len(b) < 44+voiceRate*4*9/10 {
 		t.Errorf("the test's sound: %d, %d bytes", code, len(b))
 	}
@@ -403,7 +406,9 @@ func TestStremioNarratorQueue(t *testing.T) {
 	n.test(tested)
 	eventually(t, "the test to go first", func() bool { return status(tested.ID) == "working" })
 	close(hold)
-	eventually(t, "every phrase", func() bool { return status(tested.ID) == "done" && status(air.ID) == "done" && status(broken.ID) == "error" })
+	eventually(t, "every phrase", func() bool {
+		return status(tested.ID) == "done" && status(air.ID) == "done" && status(broken.ID) == "error"
+	})
 	made := calls.Load()
 	n.poke()
 	time.Sleep(300 * time.Millisecond)
