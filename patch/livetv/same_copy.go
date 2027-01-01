@@ -13,24 +13,38 @@ import (
 const (
 	// A copy that played this long and then stopped works: its line hiccupped.
 	samePlayed = 5 * time.Second
-	// One that stops again within this time gives way to another copy.
-	sameAgainAfter = 5 * time.Minute
+	// It is opened again this often within this time before another takes over.
+	sameAgainMost = 4
+	sameAgainSpan = 10 * time.Minute
 	// So long a file's real audio tracks are waited for, once it has a picture.
 	audioFactsWait = 1500 * time.Millisecond
 )
+
+// sameCopy counts how often a copy that works was opened again.
+type sameCopy struct {
+	release string
+	since   time.Time
+	opened  int
+}
 
 // playsAgain reports whether the copy that stopped is opened once more at the
 // same place. Another copy may not have the owner's language. A file that ends
 // too early, as far as is known, has nothing more to give.
 func (s *programmeSourceState) playsAgain(err error, now time.Time) bool {
-	if s.release == "" || s.playingSince.IsZero() || now.Sub(s.playingSince) < samePlayed || now.Sub(s.sameAgain) < sameAgainAfter {
+	if s.release == "" || errors.Is(err, io.EOF) && (!s.ranOut.IsZero() || len(s.ended) > 0) {
 		return false
 	}
-	if errors.Is(err, io.EOF) && (!s.ranOut.IsZero() || len(s.ended) > 0) {
-		return false
+	if s.same.release != s.release {
+		if s.playingSince.IsZero() || now.Sub(s.playingSince) < samePlayed {
+			return false
+		}
+		s.same = sameCopy{release: s.release, since: now}
 	}
-	s.sameAgain = now
-	return true
+	if now.Sub(s.same.since) >= sameAgainSpan {
+		s.same.since, s.same.opened = now, 0
+	}
+	s.same.opened++
+	return s.same.opened <= sameAgainMost
 }
 
 // measuredAudioTrack is the audio track to air of a file that was opened with

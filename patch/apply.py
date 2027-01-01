@@ -1468,7 +1468,7 @@ export function clipArtwork(l: Layer, bindings: SceneBindings): Layer {
     (DRAFTS, 'repaired.Scenes[1].Document.Duration != 28 ||', 'repaired.Scenes[1].Document.Duration != 30 ||'),
     (DRAFTS, 'expected lowerthird clamped to 28s', 'expected lowerthird clamped to 30s'),
     # Um arquivo que engasga é aberto de novo antes de ser trocado por outro.
-    (PLAN, "\treopenedAt    time.Time // when a failed 4K copy", "\tsameAgain     time.Time // when a copy that had played was last opened again\n\treopenedAt    time.Time // when a failed 4K copy"),
+    (PLAN, "\treopenedAt    time.Time // when a failed 4K copy", "\tsame          sameCopy\n\treopenedAt    time.Time // when a failed 4K copy"),
     (PLAN, "\t\t\t\tif !state.playingSince.IsZero() && p.s.o.Now().Sub(state.playingSince) >= programmePlayedWell {\n", "\t\t\t\tagain := state.playsAgain(err, p.s.o.Now())\n\t\t\t\tif !state.playingSince.IsZero() && p.s.o.Now().Sub(state.playingSince) >= programmePlayedWell {\n"),
     (PLAN, "\t\t\t\t\tstate.excluded[state.key] = append(state.excluded[state.key], state.release)\n", "\t\t\t\t\tif !again {\n\t\t\t\t\t\tstate.excluded[state.key] = append(state.excluded[state.key], state.release)\n\t\t\t\t\t}\n"),
     (COPIESOF, "\tresult.decoder, first, result.err = p.startProgrammeDecoder(ctx, life, transcode.DecoderRequest{", "\trequest := transcode.DecoderRequest{"),

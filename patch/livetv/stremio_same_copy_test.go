@@ -3,6 +3,7 @@ package livetv
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"testing"
@@ -23,6 +24,7 @@ type dubbedPlayback struct {
 func (p *dubbedPlayback) PrepareChannel(ctx context.Context, u *core.User, k core.RatingKey, c core.ClientCaps, g string) (*core.PlaySession, error) {
 	ps, err := p.programmeSourcePlayback.PrepareChannel(ctx, u, k, c, g)
 	p.opened = time.Now()
+	ps.Resolution = &core.Resolution{Release: core.Release{ID: fmt.Sprint("copy", len(c.BroadcastExclude))}}
 	ps.Info.Estimated = true
 	ps.Info.Streams = []core.StreamInfo{{Type: "video"}, {Type: "audio"}}
 	return ps, err
@@ -78,13 +80,21 @@ func TestStremioStalledCopyIsOpenedAgain(t *testing.T) {
 			without int
 		}{
 			{9 * time.Second, stall, 0},
-			// The same copy again, which stops again.
+			// The same copy again, which stops three more times.
 			{9 * time.Second, stall, 0},
-			// Another copy, which breaks off much later.
-			{6 * time.Minute, io.EOF, 1},
-			// That one again, which doesn't play for long.
+			{time.Second, stall, 0},
+			{time.Minute, stall, 0},
+			{time.Minute, stall, 0},
+			// Another copy, which breaks off much later, and then keeps stopping.
+			{11 * time.Minute, io.EOF, 1},
+			{11 * time.Minute, io.EOF, 1},
 			{time.Second, stall, 1},
+			{time.Second, stall, 1},
+			{time.Second, stall, 1},
+			{time.Second, stall, 1},
+			// Copies that never played well are not tried again.
 			{time.Second, stall, 2},
+			{time.Second, stall, 3},
 		} {
 			if without := watch(step.length, step.err); without != step.without {
 				t.Errorf("opening %d: %d copies are left out, want %d", i+1, without, step.without)
