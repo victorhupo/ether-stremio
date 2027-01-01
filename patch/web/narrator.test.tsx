@@ -97,7 +97,7 @@ it("is offered only on full-screen scenes", async () => {
 it("is in the scene's settings", async () => {
   const onChange = vi.fn<(s: Style) => void>();
   const style = { id: "st", name: "Style", scenes: [scene], controls: [] } as unknown as Style;
-  const view = { style, scene, onChange, bindings: { slots } };
+  const view = { style, scene, onChange, bindings: { tokens: {}, slots } };
   render(<Inspector {...view} selected={[]} />);
   await wait();
   fireEvent.click(screen.getByRole("button", { name: "Add narration" }));

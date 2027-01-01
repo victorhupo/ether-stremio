@@ -51,7 +51,7 @@ export function NarratorVoices({ toolbarActions }: { toolbarActions?: ReactNode 
       </div>
       <p className="max-w-3xl text-sm text-fg-muted">
         {t(
-          "A voice cloned from a short recording, to announce the programmes on the full-screen scenes. Use it in Design, in the scene's timeline.",
+          "A voice cloned from a short recording, to announce the programmes on the full-screen scenes. Use it in Design, in the scene's settings.",
         )}
       </p>
       {error ? (

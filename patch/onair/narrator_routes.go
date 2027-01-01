@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -100,6 +101,10 @@ func (s *Service) narratorRoutes(r chi.Router) {
 		result(w, list, err)
 	})
 	r.Post("/narrator/tests", func(w http.ResponseWriter, r *http.Request) {
+		if !n.configured() {
+			result(w, nil, errors.New("The voice service isn't connected to this server yet."))
+			return
+		}
 		var in struct {
 			SceneNarration
 			Now     string `json:"now"`

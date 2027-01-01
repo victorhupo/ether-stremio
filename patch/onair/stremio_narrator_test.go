@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/braedonsaunders/ether/internal/core"
+	"github.com/go-chi/chi/v5"
 )
 
 func TestStremioNarratorPhrases(t *testing.T) {
@@ -329,6 +330,12 @@ func TestStremioNarratorKeepsItsVoices(t *testing.T) {
 	n := newNarrator(o, "")
 	if n.configured() || n.overview(t.Context()).State != "off" {
 		t.Error("without a service the narrator is off")
+	}
+	// A test nobody would answer must not wait in the queue.
+	r := chi.NewRouter()
+	(&Service{narrator: n}).narratorRoutes(r)
+	if code, b := call(t, r, "POST", "/narrator/tests", "application/json", []byte("{}")); code != http.StatusBadRequest || !bytes.Contains(b, []byte("connected to this server")) {
+		t.Errorf("test without a service: %d %s", code, b)
 	}
 	n.saved.Voices = []NarratorVoice{{ID: "v", Name: "Voz", Transcript: "Oi.", Digest: "d"}}
 	if _, err := n.setPronunciations([]Pronunciation{{" Kim ", "Quim"}, {"kim", "Outro"}, {"", "x"}}); err != nil {

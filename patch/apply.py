@@ -376,7 +376,7 @@ EDITS = [
         '  "m_1baa1b4788331a": "Outra versão",\n'
         '  "m_07960ad213f650": "Narrador",\n'
         '  "m_075756f455f87b": "Nova voz",\n'
-        '  "m_14586031642211": "Uma voz clonada de uma gravação curta, para anunciar os programas nas cenas de tela cheia. Use em Design, na linha do tempo da cena.",\n'
+        '  "m_1a878922729dd4": "Uma voz clonada de uma gravação curta, para anunciar os programas nas cenas de tela cheia. Use em Design, nas configurações da cena.",\n'
         '  "m_0b8a8044bc45e9": "O serviço de voz ainda não está ligado a este servidor.",\n'
         '  "m_176446025d4a33": "Baixando o modelo de voz",\n'
         '  "m_1676a809beff91": "Baixando o modelo de voz… {percent}%",\n'

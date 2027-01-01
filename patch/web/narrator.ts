@@ -156,6 +156,8 @@ export function narratorMessage(message: string) {
       return t("Write what the narrator says.");
     case "This phrase is too long.":
       return t("This phrase is too long.");
+    case "The voice service isn't connected to this server yet.":
+      return t("The voice service isn't connected to this server yet.");
     case "The voice service isn't answering.":
       return t("The voice service isn't answering.");
     case "The voice model is still downloading.":
