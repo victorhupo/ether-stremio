@@ -14,12 +14,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/braedonsaunders/ether/internal/core"
+	"github.com/braedonsaunders/ether/internal/onair/scene"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -39,8 +41,7 @@ func TestStremioNarratorPhrases(t *testing.T) {
 		{"Agora, {now}. Depois, {next}.", "Grachi", "Raven", "Agora, Grachi. Depois, Raven."},
 		{"Você está no {channel}!\nA seguir, {next.title}…  Fique aí!", "Grachi", "", "Você está no Meu Canal! A seguir, Grachi… Fique aí!"},
 	} {
-		n := SceneNarration{Text: c.text}
-		if got := n.phrase(narrationNames{"Lizzie", c.next, c.later}, "Meu Canal"); got != c.want {
+		if got := (narrationNames{"Lizzie", c.next, c.later}).phrase(c.text, "Meu Canal"); got != c.want {
 			t.Errorf("%q with %q and %q: %q, want %q", c.text, c.next, c.later, got, c.want)
 		}
 	}
@@ -67,7 +68,7 @@ func TestStremioNarratorMixesOverTheScene(t *testing.T) {
 	const tick = voiceRate / 30
 	music := constant(10000, tick)
 	// One second of voice from second 1, over four seconds of music.
-	v := newVoiceOver(constant(2000, voiceRate), 1, 4, .3)
+	v := newVoiceOver(newVoiceLine(constant(2000, voiceRate), 1, .3))
 	var out []byte
 	for range 4 * 30 {
 		out = append(out, v.mix(music)...)
@@ -80,19 +81,156 @@ func TestStremioNarratorMixesOverTheScene(t *testing.T) {
 	if sampleAt(music, 0) != 10000 || sampleAt(music, tick-1) != 10000 {
 		t.Error("the scene's own sound was changed")
 	}
-	loud := newVoiceOver(constant(30000, voiceRate), 0, 0, 1)
+	loud := newVoiceOver(newVoiceLine(constant(30000, voiceRate), 0, 1))
 	if got := sampleAt(loud.mix(music), 10); got != 32767 {
 		t.Errorf("loud sounds give %d", got)
 	}
-	// A phrase starts earlier to end with the scene; a longer one is left out.
-	if v := newVoiceOver(constant(1, 3*voiceRate), 2, 4, .3); v == nil || v.start != voiceRate {
-		t.Errorf("late phrase: %+v", v)
+	// Two narrations in a scene, each with its own volume for the music.
+	two := newVoiceOver(newVoiceLine(constant(1000, voiceRate), 1, .3), newVoiceLine(constant(2000, voiceRate), 2.5, .5))
+	out = nil
+	for range 4 * 30 {
+		out = append(out, two.mix(music)...)
 	}
-	if v := newVoiceOver(constant(1, 5*voiceRate), 0, 4, .3); v != nil {
-		t.Error("a phrase longer than the scene was kept")
+	for at, want := range map[float64]int{.5: 10000, 1.5: 4000, 2.24: 9700, 3: 7000, 3.9: 10000} {
+		if got := sampleAt(out, int(at*voiceRate)); math.Abs(float64(got-want)) > 50 {
+			t.Errorf("with two narrations, at %.1f s the sound is %d, want %d", at, got, want)
+		}
 	}
-	if v := newVoiceOver(constant(1, 5*voiceRate), 0, 0, .3); v == nil {
-		t.Error("a scene that repeats has room for any phrase")
+}
+
+// A phrase longer than its block in the timeline speaks faster, in the same
+// tone; a shorter one is not touched.
+func TestStremioNarrationFitsItsBlock(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg is not installed")
+	}
+	n := newNarrator(Options{Dir: t.TempDir(), AssetDir: t.TempDir(), Logger: slog.Default()}, "")
+	if err := os.MkdirAll(n.cache, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	const seconds, tone = 4, 440
+	var pcm []byte
+	for i := range seconds * voiceRate {
+		v := uint16(int16(9000 * math.Sin(2*math.Pi*tone*float64(i)/voiceRate)))
+		pcm = binary.LittleEndian.AppendUint16(binary.LittleEndian.AppendUint16(pcm, v), v)
+	}
+	id := strings.Repeat("ab", 16)
+	if err := os.WriteFile(n.soundPath(id), pcm, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, room := range []float64{0, 3.98, 4, 9} {
+		if got, ok := n.spoken(t.Context(), id, room); !ok || !bytes.Equal(got, pcm) {
+			t.Errorf("with %.2f s of room the phrase changed (%t, %d bytes)", room, ok, len(got))
+		}
+	}
+	for _, room := range []float64{3, 2, 1, .5} {
+		got, ok := n.spoken(t.Context(), id, room)
+		length := float64(len(got)) / 4 / voiceRate
+		if !ok || length > room || length < room-.06 {
+			t.Errorf("with %.2f s of room the phrase lasts %.3f s (%t)", room, length, ok)
+			continue
+		}
+		crossings := 0
+		for i := range len(got)/4 - 1 {
+			if (sampleAt(got, i) < 0) != (sampleAt(got, i+1) < 0) {
+				crossings++
+			}
+		}
+		if heard := float64(crossings) / 2 / length; math.Abs(heard-tone) > tone*.05 {
+			t.Errorf("with %.2f s of room the tone went to %.0f Hz", room, heard)
+		}
+	}
+	// It is kept for the air, where there is no time to make it again.
+	n.ffmpeg = func() string { return "no-such-program" }
+	if _, ok := n.spoken(t.Context(), id, 2); !ok {
+		t.Error("the faster phrase was not kept")
+	}
+	if _, ok := n.spoken(t.Context(), id, 1.7); ok {
+		t.Error("a phrase that couldn't be fitted is on air")
+	}
+	if _, ok := n.spoken(t.Context(), strings.Repeat("cd", 16), 2); ok {
+		t.Error("a phrase nobody made is on air")
+	}
+}
+
+// A narration is in the scene's layers, with the time the timeline gives it.
+func TestStremioNarrationIsALayer(t *testing.T) {
+	voice := func(text string) *scene.Narration {
+		return &scene.Narration{Text: text, VoiceID: "v", Mood: "joy", Intensity: "normal", Duck: .3, Seed: 42}
+	}
+	title := scene.Layer{ID: "title", Type: "text", Text: "{next.title}"}
+	doc := scene.Document{V: 1, Moment: "upnext", Duration: 10, Layers: []scene.Layer{
+		title,
+		{ID: "a", Type: scene.NarrationType, Start: 2, End: 4.5, Narration: voice("a")},
+		{ID: "b", Type: scene.NarrationType, Start: 6, Narration: voice("b")},
+		{ID: "off", Type: scene.NarrationType, Hidden: true, Narration: voice("off")},
+		{ID: "g", Type: "group", Start: 1, End: 3, Layers: []scene.Layer{{ID: "c", Type: scene.NarrationType, End: 10, Narration: voice("c")}}},
+	}}
+	if err := doc.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	type place struct {
+		text     string
+		from, to float64
+		open     bool
+	}
+	var got []place
+	for _, n := range scene.NarrationLayers(doc) {
+		got = append(got, place{n.Text, n.From, n.To, n.Open})
+	}
+	if want := []place{{"a", 2, 4.5, false}, {"b", 6, 10, true}, {"c", 1, 3, false}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("narrations: %+v, want %+v", got, want)
+	}
+	drawn := scene.WithoutNarration(doc.Layers)
+	if len(drawn) != 2 || drawn[0].ID != "title" || len(drawn[1].Layers) != 0 || len(doc.Layers[4].Layers) != 1 {
+		t.Errorf("drawn layers: %+v", drawn)
+	}
+	for name, l := range map[string]scene.Layer{
+		"without a voice": {ID: "x", Type: scene.NarrationType}, "in a text": {ID: "x", Type: "text", Narration: voice("x")},
+	} {
+		bad := doc
+		bad.Layers = []scene.Layer{l}
+		if bad.Validate() == nil {
+			t.Errorf("a narration %s was accepted", name)
+		}
+	}
+	sc := StyleScene{Role: "upnext", Document: doc}
+	if err := validateNarrations(sc, "scene"); err != nil {
+		t.Error(err)
+	}
+	sc.Role = "lowerthird"
+	if validateNarrations(sc, "scene") == nil {
+		t.Error("the narrator speaks over a programme")
+	}
+	sc.Role, sc.Document.Layers = "upnext", []scene.Layer{{ID: "a", Type: scene.NarrationType, Narration: &scene.Narration{Mood: "loud", Intensity: "normal"}}}
+	if validateNarrations(sc, "scene") == nil {
+		t.Error("an unknown mood was accepted")
+	}
+
+	// A style saved when a scene had one narration keeps saying it.
+	old := `{"id":"s","role":"upnext","name":"Next","enabled":true,"weight":1,"sounds":[],
+		"document":{"v":1,"moment":"upnext","duration":10,"poster":1,"layers":[{"id":"narration","type":"rect"}]},
+		"narration":{"text":"{next}","voiceId":"v","mood":"awe","intensity":"strong","at":2.5,"duck":0.4,"seed":7}}`
+	var read StyleScene
+	if err := json.Unmarshal([]byte(old), &read); err != nil {
+		t.Fatal(err)
+	}
+	want := scene.Layer{ID: "narration-1", Type: scene.NarrationType, Start: 2.5, Narration: &scene.Narration{Text: "{next}", VoiceID: "v", Mood: "awe", Intensity: "strong", Duck: .4, Seed: 7}}
+	if layers := read.Document.Layers; len(layers) != 2 || !reflect.DeepEqual(layers[1], want) {
+		t.Errorf("the narration saved before: %+v", read.Document.Layers)
+	}
+	saved, err := json.Marshal(read)
+	if err != nil || json.Unmarshal(saved, &read) != nil || len(read.Document.Layers) != 2 {
+		t.Errorf("read again: %+v (%v)", read.Document.Layers, err)
+	}
+
+	// Drafted styles are repaired.
+	draft := map[string]any{"type": "narration", "narration": map[string]any{"text": " Oi ", "mood": "loud", "duck": 9.0}}
+	if !repairNarrationLayer(draft) || !reflect.DeepEqual(draft["narration"], map[string]any{"text": "Oi", "voiceId": "", "mood": "neutral", "intensity": "normal", "duck": 1.0, "seed": 42}) {
+		t.Errorf("repaired: %+v", draft)
+	}
+	if repairNarrationLayer(map[string]any{"type": "narration"}) {
+		t.Error("a narration without a phrase was kept")
 	}
 }
 
@@ -216,7 +354,7 @@ func TestStremioNarratorSpeaksOnAir(t *testing.T) {
 	}
 
 	// The test button, with its progress.
-	narration := SceneNarration{Text: "Agora, {next.title}. Depois, {later.title}.", VoiceID: voice.ID, Mood: "joy", Intensity: "normal", At: 1, Duck: .3, Seed: 42}
+	narration := scene.Narration{Text: "Agora, {next.title}. Depois, {later.title}.", VoiceID: voice.ID, Mood: "joy", Intensity: "normal", Duck: .3, Seed: 42}
 	ask, _ := json.Marshal(map[string]any{"text": narration.Text, "voiceId": voice.ID, "mood": "joy", "intensity": "normal", "seed": 42, "now": "Lizzie", "next": "Grachi", "later": "Kim Possible"})
 	code, b = call(t, h, "POST", "/narrator/tests", "application/json", ask)
 	var test speech
@@ -242,11 +380,15 @@ func TestStremioNarratorSpeaksOnAir(t *testing.T) {
 		t.Error("a made-up name was served")
 	}
 
-	// On air, with the names of this airing.
+	// On air, with the names of this airing: once with all the time it needs, and
+	// again in a block of half a second.
 	look := cloneSeededLook(t, s, "narrated", "Narrated")
 	for i := range look.Scenes {
 		if look.Scenes[i].Role == "upnext" {
-			look.Scenes[i].Narration = &narration
+			layers := &look.Scenes[i].Document.Layers
+			*layers = append(*layers,
+				scene.Layer{ID: "said", Type: scene.NarrationType, Start: 1, Narration: &narration},
+				scene.Layer{ID: "said-fast", Type: scene.NarrationType, Start: 2.2, End: 2.7, Narration: &narration})
 		}
 	}
 	look, err := s.SaveLook(t.Context(), look)
@@ -275,9 +417,13 @@ func TestStremioNarratorSpeaksOnAir(t *testing.T) {
 	upcoming.Store(&[]core.ClipRequest{request, request})
 	s.narrator.poke()
 	eventually(t, "the phrase for the channel", func() bool {
-		sp, _, _, ok := s.speechFor(request)
-		_, done := s.narrator.finished(sp.ID)
-		return ok && done
+		said := s.speechesFor(request)
+		if len(said) != 2 {
+			return false
+		}
+		_, done := s.narrator.finished(said[0].ID)
+		_, err := os.Stat(s.narrator.soundPath(said[1].ID + "-500"))
+		return done && err == nil
 	})
 	if n := calls.Load() - before; n != 1 {
 		t.Errorf("the phrase was made %d times", n)
@@ -285,28 +431,33 @@ func TestStremioNarratorSpeaksOnAir(t *testing.T) {
 	m := open()
 	defer m.Close()
 	video := make([]byte, 320*180*3/2)
-	loudest := map[int]int{} // in each second, away from its ends
-	for tick := range 90 {
+	loudest := make([]int, 90) // in each thirtieth of a second
+	for tick := range loudest {
 		audio, err := m.ReadFrame(video)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if tick%30 < 5 || tick%30 > 25 {
-			continue
-		}
 		for i := range len(audio) / 4 {
-			loudest[tick/30] = max(loudest[tick/30], sampleAt(audio, i))
+			loudest[tick] = max(loudest[tick], sampleAt(audio, i))
 		}
 	}
-	if loudest[1] < 4000 || loudest[0] >= 4000 || loudest[2] >= 4000 {
-		t.Errorf("the voice is not in its second: %v", loudest)
+	for _, part := range []struct {
+		from, to int
+		voice    bool
+	}{{5, 25, false}, {32, 58, true}, {62, 65, false}, {68, 79, true}, {83, 90, false}} {
+		for tick := part.from; tick < part.to; tick++ {
+			if (loudest[tick] >= 4000) != part.voice {
+				t.Errorf("at %.2f s, voice on air is %t: %v", float64(tick)/30, !part.voice, loudest)
+				break
+			}
+		}
 	}
 
 	// The phrase is no part of the scene's movie.
 	plain := look
 	plain.Scenes = append([]StyleScene{}, look.Scenes...)
 	for i := range plain.Scenes {
-		plain.Scenes[i].Narration = nil
+		plain.Scenes[i].Document.Layers = scene.WithoutNarration(plain.Scenes[i].Document.Layers)
 	}
 	hash := func(l Look, names bool) string {
 		s.mu.Lock()
@@ -348,18 +499,18 @@ func TestStremioNarratorKeepsItsVoices(t *testing.T) {
 	if v, ok := again.voice("v"); !ok || v.Name != "Voz" || len(again.saved.Pronunciations) != 1 || again.url != "http://voz:8090" {
 		t.Errorf("read back: %+v", again.saved)
 	}
-	one, err := again.speech("Kim", SceneNarration{VoiceID: "v", Mood: "joy", Intensity: "normal", Seed: 1})
+	one, err := again.speech("Kim", scene.Narration{VoiceID: "v", Mood: "joy", Intensity: "normal", Seed: 1})
 	if err != nil || one.Text != "Quim" {
 		t.Errorf("speech: %+v, %v", one, err)
 	}
-	for name, other := range map[string]SceneNarration{
+	for name, other := range map[string]scene.Narration{
 		"mood": {VoiceID: "v", Mood: "sad", Intensity: "normal", Seed: 1}, "intensity": {VoiceID: "v", Mood: "joy", Intensity: "strong", Seed: 1}, "seed": {VoiceID: "v", Mood: "joy", Intensity: "normal", Seed: 2},
 	} {
 		if sp, err := again.speech("Kim", other); err != nil || sp.ID == one.ID {
 			t.Errorf("another %s gives the same phrase (%v)", name, err)
 		}
 	}
-	if _, err = again.speech("Kim", SceneNarration{VoiceID: "gone", Mood: "joy", Intensity: "normal"}); err == nil {
+	if _, err = again.speech("Kim", scene.Narration{VoiceID: "gone", Mood: "joy", Intensity: "normal"}); err == nil {
 		t.Error("a deleted voice speaks")
 	}
 	if err = os.WriteFile(again.voicePath("v"), nil, 0o600); err != nil {
@@ -395,7 +546,7 @@ func TestStremioNarratorQueue(t *testing.T) {
 	if err := os.WriteFile(n.voicePath("v"), []byte("RIFF"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	want := SceneNarration{VoiceID: "v", Mood: "neutral", Intensity: "normal"}
+	want := scene.Narration{VoiceID: "v", Mood: "neutral", Intensity: "normal"}
 	phrase := func(text string) speech {
 		t.Helper()
 		sp, err := n.speech(text, want)
@@ -411,7 +562,7 @@ func TestStremioNarratorQueue(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	go n.run(ctx, func(context.Context) []speech { return []speech{air, broken} })
+	go n.run(ctx, func(context.Context) []sceneSpeech { return []sceneSpeech{{speech: air}, {speech: broken}} })
 	eventually(t, "the first phrase", func() bool { return status(air.ID) == "working" || status(broken.ID) == "working" })
 	n.test(tested)
 	eventually(t, "the test to go first", func() bool { return status(tested.ID) == "working" })

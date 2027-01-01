@@ -24,6 +24,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/braedonsaunders/ether/internal/onair/scene"
 )
 
 const (
@@ -36,6 +38,9 @@ const (
 	maxVoiceSeconds    = 30
 	voiceSampleRate    = 24000
 	narratorRetry      = 5 * time.Minute
+	// fitTolerance is silence at the end of every phrase.
+	fitTolerance = .05
+	fitTimeout   = 2 * time.Second
 )
 
 // NarratorVoice is a recording to clone and the words said in it.
@@ -88,6 +93,8 @@ type narrator struct {
 	saved  narratorData
 	jobs   map[string]*speech
 	failed map[string]time.Time
+
+	fitting sync.Mutex
 }
 
 type narratorData struct {
@@ -286,7 +293,7 @@ scan:
 	return out.String()
 }
 
-func (n *narrator) speech(text string, want SceneNarration) (speech, error) {
+func (n *narrator) speech(text string, want scene.Narration) (speech, error) {
 	v, ok := n.voice(want.VoiceID)
 	if !ok {
 		return speech{}, errors.New("Choose a voice.")
@@ -327,13 +334,57 @@ func (n *narrator) sound(id string) ([]byte, bool) {
 	if !speechID(id) {
 		return nil, false
 	}
-	pcm, err := os.ReadFile(n.soundPath(id))
+	return n.read(id)
+}
+
+func (n *narrator) read(name string) ([]byte, bool) {
+	pcm, err := os.ReadFile(n.soundPath(name))
 	if err != nil || len(pcm) < 4 {
 		return nil, false
 	}
 	now := time.Now()
-	_ = os.Chtimes(n.soundPath(id), now, now)
+	_ = os.Chtimes(n.soundPath(name), now, now)
 	return pcm[:len(pcm)&^3], true
+}
+
+// spoken is a finished phrase for a place of room seconds. One that takes
+// longer is said faster, in the same tone; a shorter one stays as it is.
+func (n *narrator) spoken(ctx context.Context, id string, room float64) ([]byte, bool) {
+	length, ok := n.finished(id)
+	if !ok {
+		return nil, false
+	}
+	if room <= 0 || length.Seconds() <= room+fitTolerance {
+		return n.sound(id)
+	}
+	n.fitting.Lock()
+	defer n.fitting.Unlock()
+	name := fmt.Sprintf("%s-%d", id, int64(room*1000))
+	if pcm, ok := n.read(name); ok {
+		return pcm, true
+	}
+	ctx, cancel := context.WithTimeout(ctx, fitTimeout)
+	defer cancel()
+	pcm, err := n.decode(ctx, voiceRate, 2, "-f", "s16le", "-ar", fmt.Sprint(voiceRate), "-ac", "2", "-i", n.soundPath(id), "-af", faster(length.Seconds()/room))
+	pcm = pcm[:min(len(pcm), int(room*voiceRate)*4)&^3]
+	if err != nil || len(pcm) == 0 {
+		n.log.Warn("onair: narration could not be made faster", "error", err)
+		return nil, false
+	}
+	if err = writeWhole(n.soundPath(name), pcm); err != nil {
+		n.log.Warn("onair: faster narration was not kept", "error", err)
+	}
+	return pcm, true
+}
+
+// faster is the ffmpeg filter for a rate above 1. Each step of it keeps every
+// sound only up to twice the speed.
+func faster(rate float64) string {
+	var steps []string
+	for ; rate > 2; rate /= 2 {
+		steps = append(steps, "atempo=2")
+	}
+	return strings.Join(append(steps, fmt.Sprintf("atempo=%.4f", rate)), ",")
 }
 
 func (n *narrator) finished(id string) (time.Duration, bool) {
@@ -413,12 +464,17 @@ func (n *narrator) poke() {
 	}
 }
 
-// schedule replaces the phrases waiting to be made for the air.
-func (n *narrator) schedule(list []speech) {
+// schedule replaces the phrases waiting to be made for the air. list has the
+// soonest first, and may repeat a phrase.
+func (n *narrator) schedule(list []sceneSpeech) {
 	now := time.Now()
 	wanted := map[string]bool{}
+	var once []speech
 	for _, sp := range list {
-		wanted[sp.ID] = true
+		if !wanted[sp.ID] {
+			wanted[sp.ID] = true
+			once = append(once, sp.speech)
+		}
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -434,7 +490,7 @@ func (n *narrator) schedule(list []speech) {
 			delete(n.jobs, id)
 		}
 	}
-	for _, sp := range list {
+	for _, sp := range once {
 		if _, ok := n.failed[sp.ID]; ok {
 			continue
 		}
@@ -478,20 +534,29 @@ func sooner(a, b *speech) bool {
 	return a.before.Before(b.before)
 }
 
+// prepare asks for the phrases in list, and fits the finished ones to their
+// places.
+func (n *narrator) prepare(ctx context.Context, list []sceneSpeech) {
+	n.schedule(list)
+	for _, sp := range list {
+		n.spoken(ctx, sp.ID, sp.room)
+	}
+}
+
 // run makes phrases until ctx ends. upcoming lists the ones the channels being
 // watched will need.
-func (n *narrator) run(ctx context.Context, upcoming func(context.Context) []speech) {
+func (n *narrator) run(ctx context.Context, upcoming func(context.Context) []sceneSpeech) {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	for {
-		n.schedule(upcoming(ctx))
+		n.prepare(ctx, upcoming(ctx))
 		for ctx.Err() == nil {
 			j, jobCtx := n.next(ctx)
 			if j == nil {
 				break
 			}
 			n.work(jobCtx, j)
-			n.schedule(upcoming(ctx))
+			n.prepare(ctx, upcoming(ctx))
 		}
 		select {
 		case <-ctx.Done():
@@ -701,17 +766,23 @@ func (n *narrator) evict() {
 
 // upcomingSpeech lists the phrases of the scenes about to air where somebody
 // is watching.
-func (s *Service) upcomingSpeech(ctx context.Context) []speech {
+func (s *Service) upcomingSpeech(ctx context.Context) []sceneSpeech {
 	if s.o.Narrations == nil || (s.o.Enabled != nil && !s.o.Enabled()) {
 		return nil
 	}
-	var out []speech
-	seen := map[string]bool{}
+	type place struct {
+		id   string
+		room float64
+	}
+	var out []sceneSpeech
+	seen := map[place]bool{}
 	for _, r := range s.o.Narrations(ctx) {
-		if sp, _, _, ok := s.speechFor(r); ok && !seen[sp.ID] {
-			seen[sp.ID] = true
-			sp.before = r.Boundary
-			out = append(out, sp)
+		for _, sp := range s.speechesFor(r) {
+			if at := (place{sp.ID, sp.room}); !seen[at] {
+				seen[at] = true
+				sp.before = r.Boundary
+				out = append(out, sp)
+			}
 		}
 	}
 	return out

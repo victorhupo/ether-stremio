@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/braedonsaunders/ether/internal/onair/scene"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -106,14 +107,14 @@ func (s *Service) narratorRoutes(r chi.Router) {
 			return
 		}
 		var in struct {
-			SceneNarration
+			scene.Narration
 			narrationNames
 			Channel string `json:"channel"`
 		}
 		if !body(w, r, &in) {
 			return
 		}
-		sp, err := n.speech(in.phrase(in.narrationNames, in.Channel), in.SceneNarration)
+		sp, err := n.speech(in.phrase(in.Text, in.Channel), in.Narration)
 		if err != nil {
 			result(w, nil, err)
 			return

@@ -10,28 +10,15 @@ import (
 	"unicode/utf8"
 
 	"github.com/braedonsaunders/ether/internal/core"
+	"github.com/braedonsaunders/ether/internal/onair/scene"
 )
-
-// SceneNarration is a phrase a cloned voice says while a full-screen scene is
-// on. The names in it are filled for each airing, so the voice is made minutes
-// ahead and mixed in on air; it is never part of the scene's saved movie.
-type SceneNarration struct {
-	// Text may have the same names as a text layer: {now.title}, {next.title},
-	// {later.title} and {channel.name}.
-	Text      string  `json:"text"`
-	VoiceID   string  `json:"voiceId"`
-	Mood      string  `json:"mood"`      // one of narrationMoods
-	Intensity string  `json:"intensity"` // light, normal or strong
-	At        float64 `json:"at"`        // seconds into the scene
-	Duck      float64 `json:"duck"`      // volume of the scene's sound meanwhile, 0 to 1
-	Seed      int     `json:"seed"`      // another number is another take
-}
 
 const (
 	narrationNow     = "narration.now"
 	narrationNext    = "narration.next"
 	narrationLater   = "narration.later"
 	maxNarrationText = 300
+	maxNarrations    = 8 // in a scene
 	maxNarrationSeed = 1 << 30
 )
 
@@ -48,17 +35,51 @@ func narratedRole(role string) bool {
 	return role != "bug" && role != "lowerthird" && role != "standby" && !strings.HasPrefix(role, "plugin:") && !strings.HasPrefix(role, "screen.")
 }
 
-func (n *SceneNarration) valid(duration float64) bool {
+// A narration layer is a phrase a cloned voice says while a full-screen scene is
+// on, where the timeline puts it. The names in it are filled for each airing, so
+// the voice is made minutes ahead and mixed in on air; it is never part of the
+// scene's saved movie.
+func validNarration(n *scene.Narration) bool {
 	return utf8.RuneCountInString(n.Text) <= maxNarrationText && narrationMoods[n.Mood] && narrationIntensities[n.Intensity] &&
-		n.At >= 0 && n.At < duration && n.Duck >= 0 && n.Duck <= 1 && n.Seed >= 0 && n.Seed <= maxNarrationSeed
+		n.Duck >= 0 && n.Duck <= 1 && n.Seed >= 0 && n.Seed <= maxNarrationSeed
 }
 
-// repairNarration keeps a drafted or imported scene's narration usable.
-func repairNarration(sm map[string]any, role string, duration float64) {
-	n, ok := sm["narration"].(map[string]any)
-	if !ok || !narratedRole(role) {
-		delete(sm, "narration")
-		return
+func validateNarrations(sc StyleScene, where string) error {
+	count := 0
+	var check func([]scene.Layer) error
+	check = func(layers []scene.Layer) error {
+		for _, l := range layers {
+			if err := check(l.Layers); err != nil {
+				return err
+			}
+			if l.Type != scene.NarrationType {
+				continue
+			}
+			if count++; count > maxNarrations {
+				return fmt.Errorf("%s: use at most %d narrations", where, maxNarrations)
+			}
+			if sc.Role == "lowerthird" || sc.Role == "bug" {
+				return fmt.Errorf("%s: the narrator speaks only in full-screen scenes", where)
+			}
+			if l.Narration == nil || !validNarration(l.Narration) {
+				return fmt.Errorf("%s, layer %q: check the narration's text, mood and volume", where, l.ID)
+			}
+		}
+		return nil
+	}
+	return check(sc.Document.Layers)
+}
+
+// repairNarrationLayer keeps a drafted or imported narration usable, and tells
+// whether the layer is worth keeping.
+func repairNarrationLayer(layer map[string]any) bool {
+	n, ok := layer["narration"].(map[string]any)
+	if layer["type"] != scene.NarrationType {
+		delete(layer, "narration")
+		return true
+	}
+	if !ok {
+		return false
 	}
 	text := []rune(strings.TrimSpace(strOr(n["text"], "")))
 	if len(text) > maxNarrationText {
@@ -78,17 +99,45 @@ func repairNarration(sm map[string]any, role string, duration float64) {
 		}
 		return max(0, min(limit, f))
 	}
-	sm["narration"] = map[string]any{
+	layer["narration"] = map[string]any{
 		"text": string(text), "voiceId": strOr(n["voiceId"], ""), "mood": mood, "intensity": intensity,
-		"at": within(n["at"], .5, max(0, duration-.5)), "duck": within(n["duck"], .3, 1), "seed": int(within(n["seed"], 42, maxNarrationSeed)),
+		"duck": within(n["duck"], .3, 1), "seed": int(within(n["seed"], 42, maxNarrationSeed)),
 	}
+	return true
 }
 
-// unnarrated is the scene its movie is made from: changing the phrase must not
-// render the scene again.
-func unnarrated(sc StyleScene) StyleScene {
-	sc.Narration = nil
-	return sc
+// sceneNarration is how styles first kept a narration: one for the whole scene,
+// from a second on.
+type sceneNarration struct {
+	scene.Narration
+	At float64 `json:"at"`
+}
+
+// layerFor makes it a layer that says the same at the same time.
+func (n *sceneNarration) layerFor(sc StyleScene) []scene.Layer {
+	layers := sc.Document.Layers
+	if n == nil || sc.Role == "lowerthird" || sc.Role == "bug" {
+		return layers
+	}
+	used := map[string]bool{}
+	var visit func([]scene.Layer)
+	visit = func(ls []scene.Layer) {
+		for _, l := range ls {
+			used[l.ID] = true
+			visit(l.Layers)
+		}
+	}
+	visit(layers)
+	id := scene.NarrationType
+	for i := 1; used[id]; i++ {
+		id = fmt.Sprintf("%s-%d", scene.NarrationType, i)
+	}
+	voice := n.Narration
+	start := max(0, n.At)
+	if start >= sc.Document.Duration {
+		start = 0
+	}
+	return append(layers[:len(layers):len(layers)], scene.Layer{ID: id, Type: scene.NarrationType, Start: start, Narration: &voice})
 }
 
 // narrationName tells the names bound only for the voice, which no scene draws.
@@ -110,14 +159,14 @@ var standardNames = strings.NewReplacer("{now}", "{next.title}", "{next}", "{lat
 
 // phrase fills the names in. A sentence whose name is not known is left out,
 // and so is "then, X" when X is what comes next.
-func (n *SceneNarration) phrase(around narrationNames, channel string) string {
+func (around narrationNames) phrase(text, channel string) string {
 	const next, later = "{next.title}", "{later.title}"
 	names := map[string]string{"{now.title}": around.Now, next: around.Next, later: around.Later, "{channel.name}": channel}
 	for token, name := range names {
 		names[token] = strings.TrimSpace(name)
 	}
 	var kept []string
-	for _, sentence := range sentences(standardNames.Replace(n.Text)) {
+	for _, sentence := range sentences(standardNames.Replace(text)) {
 		known := true
 		for token, name := range names {
 			known = known && (name != "" || !strings.Contains(sentence, token))
@@ -186,50 +235,63 @@ func (s *Service) sceneFor(r core.ClipRequest) (StyleScene, bool) {
 	return sc, ok
 }
 
-// narration returns the phrase settings and the length of the scene r will
-// show. The length is 0 for a scene that repeats.
-func (s *Service) narration(r core.ClipRequest) (SceneNarration, float64, bool) {
+// narrations returns the phrases of the scene that r will show, and whether the
+// scene repeats.
+func (s *Service) narrations(r core.ClipRequest) (found []scene.NarrationLayer, loops bool) {
 	if s == nil || !s.narrator.configured() || r.AssetDigest != "" || r.ReelClipID != "" || !narratedRole(r.Moment) {
-		return SceneNarration{}, 0, false
+		return nil, false
 	}
 	sc, ok := s.sceneFor(r)
-	if !ok || sc.Narration == nil || strings.TrimSpace(sc.Narration.Text) == "" {
-		return SceneNarration{}, 0, false
+	if !ok {
+		return nil, false
 	}
-	duration := sc.Document.Duration
-	if assetLoop(r.Moment) {
-		duration = 0
+	for _, n := range scene.NarrationLayers(sc.Document) {
+		if strings.TrimSpace(n.Text) != "" {
+			found = append(found, n)
+		}
 	}
-	return *sc.Narration, duration, true
+	return found, assetLoop(r.Moment)
 }
 
 // Narrated tells the channel whether r's scene has a voice, which needs the
 // names of the programmes around it.
 func (s *Service) Narrated(r core.ClipRequest) bool {
-	_, _, ok := s.narration(r)
-	return ok
+	found, _ := s.narrations(r)
+	return len(found) > 0
 }
 
-// BindNarration gives r the names its phrase may say.
+// BindNarration gives r the names its phrases may say.
 func BindNarration(r core.ClipRequest, now, next, later string) {
 	r.Bind[narrationNow], r.Bind[narrationNext], r.Bind[narrationLater] = now, next, later
 }
 
-func (s *Service) speechFor(r core.ClipRequest) (speech, SceneNarration, float64, bool) {
-	n, duration, ok := s.narration(r)
-	if !ok {
-		return speech{}, n, 0, false
-	}
-	text := n.phrase(narrationNames{r.Bind[narrationNow], r.Bind[narrationNext], r.Bind[narrationLater]}, r.Bind["channel.name"])
-	sp, err := s.narrator.speech(text, n)
-	if err != nil {
-		return speech{}, n, 0, false
-	}
-	return sp, n, duration, true
+// sceneSpeech is what one narration of a scene says, and its place there.
+type sceneSpeech struct {
+	speech
+	at, room float64 // in seconds; a room of 0 has no end
+	duck     float64
 }
 
-// OpenMoment opens the scene and, when its phrase is ready, the voice over it.
-// A phrase that isn't ready in time is left out: the scene never waits.
+func (s *Service) speechesFor(r core.ClipRequest) []sceneSpeech {
+	found, loops := s.narrations(r)
+	names := narrationNames{r.Bind[narrationNow], r.Bind[narrationNext], r.Bind[narrationLater]}
+	var out []sceneSpeech
+	for _, n := range found {
+		sp, err := s.narrator.speech(names.phrase(n.Text, r.Bind["channel.name"]), n.Narration)
+		if err != nil {
+			continue
+		}
+		said := sceneSpeech{speech: sp, at: n.From, room: n.To - n.From, duck: n.Duck}
+		if loops && n.Open {
+			said.room = 0
+		}
+		out = append(out, said)
+	}
+	return out
+}
+
+// OpenMoment opens the scene and, with the phrases that are ready, the voice
+// over it. One that isn't ready in time is left out: the scene never waits.
 func (s *Service) OpenMoment(
 	ctx context.Context,
 	r core.ClipRequest,
@@ -241,11 +303,17 @@ func (s *Service) OpenMoment(
 	if err != nil || m == nil {
 		return m, mode, err
 	}
-	if sp, n, duration, ok := s.speechFor(r); ok {
-		if pcm, ready := s.narrator.sound(sp.ID); ready {
-			m.voice = newVoiceOver(pcm, n.At, duration, n.Duck)
+	if said := s.speechesFor(r); len(said) > 0 {
+		var lines []voiceLine
+		for _, sp := range said {
+			if pcm, ready := s.narrator.spoken(ctx, sp.ID, sp.room); ready {
+				lines = append(lines, newVoiceLine(pcm, sp.at, sp.duck))
+			}
 		}
-		s.o.Logger.Info("onair narration", "moment", r.Moment, "channel", r.ChannelID, "on_air", m.voice != nil)
+		if len(lines) > 0 {
+			m.voice = newVoiceOver(lines...)
+		}
+		s.o.Logger.Info("onair narration", "moment", r.Moment, "channel", r.ChannelID, "phrases", len(said), "on_air", len(lines))
 	}
 	return m, mode, err
 }
@@ -270,61 +338,73 @@ const (
 	duckSamples = voiceRate / 4
 )
 
-// voiceOver says a phrase once over a scene's sound. Positions are in samples
-// of 48 kHz; the sound is 16-bit stereo.
-type voiceOver struct {
+// voiceLine is a phrase and where it goes. Positions are in samples of 48 kHz;
+// the sound is 16-bit stereo.
+type voiceLine struct {
 	pcm        []byte
 	start, end int64
-	at         int64
-	duck, gain float64
+	duck       float64
 }
 
-// newVoiceOver starts at the chosen second, or earlier if the phrase would not
-// end with the scene. One longer than the scene is not said at all.
-func newVoiceOver(pcm []byte, at, duration, duck float64) *voiceOver {
-	length := int64(len(pcm) / 4)
+func newVoiceLine(pcm []byte, at, duck float64) voiceLine {
 	start := int64(at * voiceRate)
-	if duration > 0 {
-		start = min(start, int64(duration*voiceRate)-length)
+	return voiceLine{pcm: pcm, start: start, end: start + int64(len(pcm)/4), duck: duck}
+}
+
+// voiceOver says each line once over a scene's sound, which goes down meanwhile.
+type voiceOver struct {
+	lines  []voiceLine
+	at     int64
+	gain   float64
+	lowest float64
+}
+
+func newVoiceOver(lines ...voiceLine) *voiceOver {
+	v := &voiceOver{lines: lines, gain: 1, lowest: 1}
+	for _, l := range lines {
+		v.lowest = min(v.lowest, l.duck)
 	}
-	if length == 0 || start < 0 {
-		return nil
-	}
-	return &voiceOver{pcm: pcm, start: start, end: start + length, duck: duck, gain: 1}
+	return v
 }
 
 func (v *voiceOver) mix(audio []byte) []byte {
 	samples := int64(len(audio) / 4)
 	from := v.at
 	v.at += samples
-	if v.at <= v.start-duckSamples || (from >= v.end && v.gain >= 1) {
+	var near []voiceLine
+	for _, l := range v.lines {
+		if from+samples > l.start-duckSamples && from < l.end {
+			near = append(near, l)
+		}
+	}
+	if len(near) == 0 && v.gain >= 1 {
 		return audio
 	}
-	step := (1 - v.duck) / duckSamples
+	step := (1 - v.lowest) / duckSamples
 	out := make([]byte, len(audio))
 	copy(out, audio)
 	for i := range samples {
-		at := from + i
-		if at >= v.start-duckSamples && at < v.end {
-			v.gain = max(v.duck, v.gain-step)
+		at, volume := from+i, 1.0
+		for _, l := range near {
+			if at >= l.start-duckSamples && at < l.end {
+				volume = min(volume, l.duck)
+			}
+		}
+		if v.gain > volume {
+			v.gain = max(volume, v.gain-step)
 		} else {
-			v.gain = min(1, v.gain+step)
+			v.gain = min(volume, v.gain+step)
 		}
 		for side := range int64(2) {
 			o := (i*2 + side) * 2
 			value := float64(int16(binary.LittleEndian.Uint16(out[o:]))) * v.gain
-			if at >= v.start && at < v.end {
-				value += float64(int16(binary.LittleEndian.Uint16(v.pcm[((at-v.start)*2+side)*2:])))
+			for _, l := range near {
+				if at >= l.start && at < l.end {
+					value += float64(int16(binary.LittleEndian.Uint16(l.pcm[((at-l.start)*2+side)*2:])))
+				}
 			}
 			binary.LittleEndian.PutUint16(out[o:], uint16(int16(max(-32768, min(32767, math.Round(value))))))
 		}
 	}
 	return out
-}
-
-func validateNarration(sc StyleScene, where string, duration float64) error {
-	if n := sc.Narration; n != nil && narratedRole(sc.Role) && !n.valid(duration) {
-		return fmt.Errorf("%s: check the narration's text, mood, start and volume", where)
-	}
-	return nil
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Progress } from "@braedonsaunders/appkit-ui";
 import { Volume2, X } from "lucide-react";
 import { t } from "../../../i18n";
@@ -6,9 +6,21 @@ import { narrator, narratorError, narratorMessage, type Speech, type SpeechReque
 import { useMediaURL } from "./useMediaURL";
 
 const POLL_MS = 700;
+/** How much faster a voice can speak before words get lost. */
+const HURRIED = 1.5;
 
-/** Generates a phrase on the server, shows how far it is and plays it. */
-export function SpeechTest({ request, room }: { request: SpeechRequest; room?: number }) {
+/** Silence that ends every phrase: it may go past its room. */
+const TOLERANCE = 0.05;
+
+/** Generates a phrase on the server, shows how far it is and plays it as on air. */
+export function SpeechTest({
+  request,
+  room,
+}: {
+  request: SpeechRequest;
+  /** Seconds that the voice has; a longer one speaks faster. */
+  room?: number;
+}) {
   const key = JSON.stringify(request);
   const [test, setTest] = useState<(Speech & { key: string }) | null>(null);
   const [starting, setStarting] = useState(false);
@@ -60,6 +72,15 @@ export function SpeechTest({ request, room }: { request: SpeechRequest; room?: n
     }
   };
   const seconds = (current?.durationMs ?? 0) / 1000;
+  const rate = room !== undefined && seconds > room + TOLERANCE ? seconds / room : 1;
+  const player = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    if (!player.current) return;
+    // Browsers stop at 16 times; nobody understands a voice long before that.
+    const speed = Math.min(16, rate);
+    player.current.defaultPlaybackRate = speed;
+    player.current.playbackRate = speed;
+  }, [rate, audio]);
   const problem =
     error || (current?.status === "error" ? narratorMessage(current.error ?? "") : "");
   return (
@@ -100,6 +121,7 @@ export function SpeechTest({ request, room }: { request: SpeechRequest; room?: n
       {current ? <p className="text-xs text-fg-muted">{current.text}</p> : null}
       {current?.status === "done" && audio ? (
         <audio
+          ref={player}
           controls
           autoPlay
           src={audio}
@@ -108,12 +130,14 @@ export function SpeechTest({ request, room }: { request: SpeechRequest; room?: n
         />
       ) : null}
       {current?.status === "done" && seconds ? (
-        room !== undefined && seconds > room ? (
-          <p role="alert" className="text-xs text-danger">
-            {t(
-              "This phrase takes {seconds} s and the scene {room} s: on air it would not be said. Shorten it or make the scene longer.",
-              { seconds: seconds.toFixed(1), room },
-            )}
+        rate > 1 ? (
+          <p role="status" className="text-xs text-fg-muted">
+            {t("{seconds} s of voice in {room} s: it speaks {rate} times faster.", {
+              seconds: seconds.toFixed(1),
+              room: room!.toFixed(1),
+              rate: rate.toFixed(2),
+            })}{" "}
+            {rate > HURRIED ? t("It may be hard to understand.") : null}
           </p>
         ) : (
           <p className="text-xs text-fg-muted">

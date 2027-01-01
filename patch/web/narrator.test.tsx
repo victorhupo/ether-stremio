@@ -1,11 +1,15 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { InsertBar } from "./editor/InsertBar";
 import { Inspector } from "./editor/Inspector";
 import { NarrationPanel } from "./editor/NarrationPanel";
 import type { Speech } from "./narrator";
+import { unseen, type Layer } from "./scene-renderer";
 import type { Style, StyleScene } from "./studio-model";
 import { NarratorVoices } from "../library/NarratorVoices";
+
+vi.mock("../library/LibraryPicker", () => ({ LibraryPicker: () => null }));
 
 const voice = { id: "v1", name: "My voice", transcript: "Hello.", durationMs: 7000, createdAt: 1 };
 const scene = {
@@ -66,14 +70,30 @@ const wait = (ms = 0) =>
     await new Promise((done) => realTimeout(done, 30));
   });
 
-function Editor({ start, onChange }: { start: StyleScene; onChange?(s: StyleScene): void }) {
+const narration = {
+  ...{ text: "{next.title}", voiceId: "v1", mood: "joy", intensity: "normal" },
+  ...{ duck: 0.3, seed: 42 },
+} as NonNullable<Layer["narration"]>;
+const layer: Layer = { id: "n", type: "narration", name: "Voice", start: 1, end: 4, narration };
+
+function Editor({
+  start = layer,
+  role = "upnext",
+  onChange,
+}: {
+  start?: Layer;
+  role?: string;
+  onChange?(l: Layer): void;
+}) {
   const [value, setValue] = useState(start);
   return (
     <NarrationPanel
-      scene={value}
+      layer={value}
+      role={role}
       slots={slots}
       duration={8}
-      onChange={(next) => {
+      onChange={(patch) => {
+        const next = { ...value, ...patch };
         setValue(next);
         onChange?.(next);
       }}
@@ -81,10 +101,54 @@ function Editor({ start, onChange }: { start: StyleScene; onChange?(s: StyleScen
   );
 }
 
+it("is inserted from the live data, one layer for each narration", async () => {
+  let current = scene;
+  const onSelect = vi.fn<(ids: string[]) => void>();
+  const bar = (role: string) => (
+    <InsertBar
+      scene={{ ...current, role } as StyleScene}
+      onChange={(next) => {
+        current = next;
+      }}
+      onSelect={onSelect}
+    />
+  );
+  const { rerender, unmount } = render(bar("upnext"));
+  const pick = async (name: string) => {
+    fireEvent.click(screen.getByRole("button", { name: "Live data" }));
+    fireEvent.click(screen.getByText(name));
+    await wait();
+    rerender(bar("upnext"));
+  };
+  await pick("Narration of the next programme");
+  const first = current.document.layers[0]!;
+  expect(first).toMatchObject({ type: "narration", start: 0, end: 5 });
+  expect(first.narration).toMatchObject({ text: "{next.title}", voiceId: "v1", mood: "joy" });
+  expect(onSelect).toHaveBeenLastCalledWith([first.id]);
+
+  // The next ones go after it, in the same voice.
+  current.document.layers[0] = { ...first, narration: { ...first.narration!, mood: "awe" } };
+  await pick("Narration of the later programme");
+  const second = current.document.layers[1]!;
+  expect(second).toMatchObject({ type: "narration", start: 5, end: 8 });
+  expect(second.narration).toMatchObject({ text: "{later.title}", voiceId: "v1", mood: "awe" });
+  await pick("Narration of the current programme");
+  await pick("Narration with your own phrase");
+  const phrases = current.document.layers.map((l) => l.narration?.text);
+  expect(phrases).toEqual(["{next.title}", "{later.title}", "{now.title}", ""]);
+  expect(new Set(current.document.layers.map((l) => l.id)).size).toBe(4);
+  // It is heard, not seen.
+  expect(unseen(second, 6)).toBe(true);
+  unmount();
+  render(bar("lowerthird"));
+  fireEvent.click(screen.getByRole("button", { name: "Live data" }));
+  expect(screen.queryByText("Narration of the next programme")).toBeNull();
+});
+
 it("uses the same tags as a text layer, also for phrases saved before", async () => {
-  const onChange = vi.fn<(s: StyleScene) => void>();
-  const before = { ...narration(), text: "Now, {now}. Then, {next} on {channel}." };
-  render(<Editor start={{ ...scene, narration: before }} onChange={onChange} />);
+  const onChange = vi.fn<(l: Layer) => void>();
+  const before = { ...narration, text: "Now, {now}. Then, {next} on {channel}." };
+  render(<Editor start={{ ...layer, narration: before }} onChange={onChange} />);
   await wait();
   const phrase = screen.getByLabelText<HTMLTextAreaElement>("What the narrator says");
   const same = "Now, {next.title}. Then, {later.title} on {channel.name}.";
@@ -97,47 +161,45 @@ it("uses the same tags as a text layer, also for phrases saved before", async ()
     expect(saved.split(tag).length).toBe(same.split(tag).length + 1);
 });
 
-it("is offered only on full-screen scenes", async () => {
-  for (const role of ["lowerthird", "bug"] as const) {
-    const { container, unmount } = render(<Editor start={{ ...scene, role }} />);
-    await wait();
-    expect(container.textContent).toContain("only on full-screen scenes");
-    expect(screen.queryByRole("button", { name: "Add narration" })).toBeNull();
-    unmount();
-  }
-  expect(calls).toHaveLength(0);
-});
-
-it("is in the scene's settings", async () => {
+it("has its settings where a selected layer has them", async () => {
   const onChange = vi.fn<(s: Style) => void>();
-  const style = { id: "st", name: "Style", scenes: [scene], controls: [] } as unknown as Style;
-  const view = { style, scene, onChange, bindings: { tokens: {}, slots } };
-  render(<Inspector {...view} selected={[]} />);
+  const shown = { ...scene, document: { ...scene.document, layers: [layer] } };
+  const style = { id: "st", name: "Style", scenes: [shown], controls: [] } as unknown as Style;
+  const view = { style, scene: shown, onChange, bindings: { tokens: {}, slots } };
+  render(<Inspector {...view} selected={["n"]} />);
   await wait();
-  fireEvent.click(screen.getByRole("button", { name: "Add narration" }));
-  expect(onChange.mock.lastCall![0].scenes[0]!.narration).toMatchObject({ voiceId: "v1" });
+  expect(screen.getByText("Voice", { selector: ".truncate" })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Way of speaking"), { target: { value: "awe" } });
+  const saved = onChange.mock.lastCall![0].scenes[0]!.document.layers[0]!;
+  expect(saved).toEqual({ ...layer, narration: { ...narration, mood: "awe" } });
 });
 
-it("adds a phrase, tests it with progress and plays it", async () => {
-  const onChange = vi.fn<(s: StyleScene) => void>();
-  render(<Editor start={scene} onChange={onChange} />);
+it("moves and resizes its block in the timeline", async () => {
+  const onChange = vi.fn<(l: Layer) => void>();
+  render(<Editor onChange={onChange} />);
   await wait();
-  fireEvent.click(screen.getByRole("button", { name: "Add narration" }));
-  const added = onChange.mock.lastCall![0].narration!;
-  expect(added).toMatchObject({
-    text: "Up next, {next.title}. Then, {later.title}.",
-    voiceId: "v1",
-    mood: "joy",
-  });
+  const type = (label: string, value: string) => {
+    const field = screen.getByLabelText(label);
+    fireEvent.change(field, { target: { value } });
+    fireEvent.blur(field);
+  };
+  type("Starts at (seconds)", "2.5");
+  expect(onChange.mock.lastCall![0]).toMatchObject({ start: 2.5, end: 5.5 });
+  type("Length (seconds)", "1.2");
+  expect(onChange.mock.lastCall![0]).toMatchObject({ start: 2.5, end: 3.7 });
+});
 
-  fireEvent.change(screen.getByLabelText("Way of speaking"), { target: { value: "awe" } });
+it("tests the phrase with progress and plays it", async () => {
+  const onChange = vi.fn<(l: Layer) => void>();
+  render(<Editor start={{ ...layer, end: 7 }} onChange={onChange} />);
+  await wait();
   fireEvent.click(screen.getByRole("button", { name: "Test narration" }));
   await wait();
   const asked = calls.find((c) => c.path === "/tests" && c.method === "POST")!;
   expect(asked.body).toMatchObject({
-    text: "Up next, {next.title}. Then, {later.title}.",
+    text: "{next.title}",
     voiceId: "v1",
-    mood: "awe",
+    mood: "joy",
     now: "Lizzie",
     next: "Grachi",
     later: "Kim Possible",
@@ -156,22 +218,35 @@ it("adds a phrase, tests it with progress and plays it", async () => {
   expect(screen.getByText("5.8 s of voice")).toBeInTheDocument();
   expect(calls.at(-1)!.path).toBe("/tests/abc/audio");
   expect(URL.createObjectURL).toHaveBeenCalled();
-  expect(screen.getByLabelText("Generated voice")).toHaveAttribute("src", "blob:voice");
+  const player = screen.getByLabelText<HTMLAudioElement>("Generated voice");
+  expect(player).toHaveAttribute("src", "blob:voice");
+  expect(player.playbackRate).toBe(1);
   expect(calls.some((c) => c.method === "DELETE")).toBe(false);
 
   // Another phrase needs another test.
   fireEvent.click(screen.getByRole("button", { name: "Another take" }));
-  expect(onChange.mock.lastCall![0].narration!.seed).not.toBe(added.seed);
+  expect(onChange.mock.lastCall![0].narration!.seed).not.toBe(narration.seed);
   expect(screen.queryByLabelText("Generated voice")).toBeNull();
 });
 
-it("warns when the phrase doesn't fit the scene, and stops a test nobody waits for", async () => {
-  render(<Editor start={{ ...scene, narration: narration() }} />);
+it("plays a long phrase as fast as its block needs, and can be cancelled", async () => {
+  render(<Editor />);
   await wait();
-  speech = { ...speech, status: "done", progress: 100, durationMs: 9100 };
+  speech = { ...speech, status: "done", progress: 100, durationMs: 3750 };
   fireEvent.click(screen.getByRole("button", { name: "Test narration" }));
   await wait();
-  expect(screen.getByRole("alert")).toHaveTextContent("9.1 s");
+  await wait();
+  expect(screen.getByRole("status")).toHaveTextContent("3.8 s of voice in 3.0 s");
+  expect(screen.getByRole("status")).toHaveTextContent("1.25 times faster");
+  const player = screen.getByLabelText<HTMLAudioElement>("Generated voice");
+  expect(player.playbackRate).toBe(1.25);
+  // The same voice serves a block of another size.
+  const room = screen.getByLabelText("Length (seconds)");
+  fireEvent.change(room, { target: { value: "1.5" } });
+  fireEvent.blur(room);
+  expect(screen.getByRole("status")).toHaveTextContent("hard to understand");
+  expect(screen.getByLabelText<HTMLAudioElement>("Generated voice").playbackRate).toBe(2.5);
+  expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
 
   speech = { id: "def", text: "", status: "working", progress: 10 };
   fireEvent.click(screen.getByRole("button", { name: "Another take" }));
@@ -204,10 +279,3 @@ it("shows the voices, the model's download and the pronunciations", async () => 
     body: [{ written: "Kim", spoken: "Quim" }],
   });
 });
-
-function narration() {
-  return {
-    ...{ text: "{next.title}", voiceId: "v1", mood: "joy", intensity: "normal" },
-    ...{ at: 0.5, duck: 0.3, seed: 42 },
-  } as NonNullable<StyleScene["narration"]>;
-}

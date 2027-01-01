@@ -22,15 +22,13 @@ export const INTENSITIES = ["light", "normal", "strong"] as const;
 export type Intensity = (typeof INTENSITIES)[number];
 export const MAX_PHRASE = 300;
 
-/** A phrase a cloned voice says while a full-screen scene is on. */
-export type SceneNarration = {
+/** A phrase and how a cloned voice says it, in a layer of a full-screen scene. */
+export type Narration = {
   /** May have the tags in phraseTags, filled for each airing. */
   text: string;
   voiceId: string;
   mood: Mood;
   intensity: Intensity;
-  /** Seconds into the scene. */
-  at: number;
   /** Volume of the scene's sound while the voice speaks, 0..1. */
   duck: number;
   /** Another number gives another take of the same phrase. */
@@ -53,7 +51,7 @@ export type NarratorOverview = {
 };
 
 export type SpeechRequest = Pick<
-  SceneNarration,
+  Narration,
   "text" | "voiceId" | "mood" | "intensity" | "seed"
 > & { now: string; next: string; later: string; channel: string };
 export type Speech = {
@@ -130,12 +128,11 @@ export const standardTags = (text: string) =>
     .replaceAll("{next}", "{later.title}")
     .replaceAll("{channel}", "{channel.name}");
 
-export const newNarration = (voiceId: string): SceneNarration => ({
-  text: t("Up next, {next}. Then, {later}.", { next: "{next.title}", later: "{later.title}" }),
+export const newNarration = (voiceId: string): Narration => ({
+  text: "{next.title}",
   voiceId,
   mood: "joy",
   intensity: "normal",
-  at: 0.5,
   duck: 0.3,
   seed: 42,
 });

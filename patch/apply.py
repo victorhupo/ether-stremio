@@ -53,6 +53,7 @@ TIMELINE = "web/src/pages/livetv/onair/editor/Timeline.tsx"
 INSPECTOR = "web/src/pages/livetv/onair/editor/Inspector.tsx"
 INSERT = "web/src/pages/livetv/onair/editor/InsertBar.tsx"
 LAYERS = "web/src/components/studio/StudioLayers.tsx"
+PANEL = "web/src/pages/livetv/onair/LayersPanel.tsx"
 SCENE = "internal/onair/scene/scene.go"
 REPAIR = "internal/onair/repair.go"
 VALIDATION = "internal/onair/studio_validation.go"
@@ -353,7 +354,14 @@ EDITS = [
         '  "m_1e308d142433f0": "A lista de pronúncias está grande demais.",\n'
         '  "m_168119ff9d6e1c": "Escolha uma voz.",\n'
         '  "m_07423440384944": "Escreva o que o narrador diz.",\n'
-        '  "m_0117fe7a6b5248": "A seguir, {next}. Depois, {later}.",\n'
+        '  "m_05f7ec978ccd62": "Programa atual: narração",\n'
+        '  "m_0450eaebb29d9a": "Próximo programa: narração",\n'
+        '  "m_18bb304bcd62ed": "Depois do próximo: narração",\n'
+        '  "m_18a75d604880f5": "Narração: frase livre",\n'
+        '  "m_1f61a102e1a793": "Duração (segundos)",\n'
+        '  "m_1dfc4dbccaaa62": "É o bloco da linha do tempo. Se a fala for maior que ele, ela acelera para caber; se for menor, fica como está.",\n'
+        '  "m_021b22ca150918": "{seconds} s de voz em {room} s: fala {rate}x mais rápido.",\n'
+        '  "m_0df39ec8ef85bb": "Pode ficar difícil de entender.",\n'
         '  "m_145de312ec7ea2": "Em reprodução é o programa que estava no ar antes desta cena; o próximo começa depois dela; o depois do próximo vem em seguida. Se um nome faltar ou se repetir, a frase dele fica de fora.",\n'
         '  "m_08aed33b262bfb": "Duração da cena em segundos",\n'
         '  "m_1167fc5c212d78": "Programa atual: trecho",\n'
@@ -381,15 +389,12 @@ EDITS = [
         '  "m_0285fbd96a6212": "Gerando… {percent}%",\n'
         '  "m_05d5f15891ca42": "Cancelar o teste",\n'
         '  "m_15d3cc0cd0c5fc": "Voz gerada",\n'
-        '  "m_07c3229e775037": "Esta frase dura {seconds} s e a cena, {room} s: no canal ela não seria falada. Encurte a frase ou aumente a cena.",\n'
         '  "m_11ada0e38081b3": "{seconds} s de fala",\n'
         '  "m_13b36388a79207": "Programa atual",\n'
         '  "m_0156e2a30f3be0": "Modo de fala",\n'
         '  "m_00eab5ae0feb1a": "Intensidade",\n'
-        '  "m_0658f1a8c9c31d": "Adicionar narração",\n'
         '  "m_07e00d0bb95d13": "Crie uma voz primeiro: Biblioteca, Narrador.",\n'
         '  "m_063db69c225753": "Narração",\n'
-        '  "m_0370ec5492018a": "Remover narração",\n'
         '  "m_08d54ff1f516b6": "Som do vídeo",\n'
         '  "m_017d4030e0d64f": "O que o narrador diz",\n'
         '  "m_09cc0458faf589": "Voz",\n'
@@ -1122,20 +1127,21 @@ function loadCustomFont(id: string): Promise<void> {
     (OVERLAY, '\to.bug.blend(video, f, bugFade)\n', ''),
     (OVERLAY, '\tif !o.motion.blend(video, f, lowerAge, next) {\n', '\to.bug.blend(video, f, min(bugFade, o.logoFade(lowerAge, next)))\n\tif !o.motion.blend(video, f, lowerAge, next) {\n'),
     # The narrator: a cloned voice reads a phrase with the programmes' names over a full-screen scene.
-    (STYLES, 'type StyleScene struct {\n\tID       string         `json:"id"`\n\tRole     string         `json:"role"`\n\tName     string         `json:"name"`\n\tEnabled  bool           `json:"enabled"`\n\tWeight   int            `json:"weight"`\n\tDocument scene.Document `json:"document"`\n\tSounds   []SceneSound   `json:"sounds"`\n\tVideo    *SceneVideo    `json:"video,omitempty"`\n}\n', 'type StyleScene struct {\n\tID        string          `json:"id"`\n\tRole      string          `json:"role"`\n\tName      string          `json:"name"`\n\tEnabled   bool            `json:"enabled"`\n\tWeight    int             `json:"weight"`\n\tDocument  scene.Document  `json:"document"`\n\tSounds    []SceneSound    `json:"sounds"`\n\tVideo     *SceneVideo     `json:"video,omitempty"`\n\tNarration *SceneNarration `json:"narration,omitempty"`\n}\n'),
     (SCENES, '\tUpcoming       func(context.Context) []core.ClipRequest\n', '\tUpcoming       func(context.Context) []core.ClipRequest\n\tNarrations     func(context.Context) []core.ClipRequest // scenes with a voice, in the next hour\n'),
     (SCENES, '\tlastVisMode    string\n', '\tlastVisMode    string\n\tnarrator       *narrator\n'),
     (SCENES, 'ctx: ctx, cancel: cancel}\n', 'ctx: ctx, cancel: cancel}\n\ts.narrator = newNarrator(o, os.Getenv("ETHER_NARRATOR_URL"))\n'),
     (SCENES, '\t\t\tgo s.runAssets()\n', '\t\t\tgo s.runAssets()\n\t\t\tif s.narrator.configured() {\n\t\t\t\ts.wg.Add(1)\n\t\t\t\tgo func(ctx context.Context) {\n\t\t\t\t\tdefer s.wg.Done()\n\t\t\t\t\ts.narrator.run(ctx, s.upcomingSpeech)\n\t\t\t\t}(s.ctx)\n\t\t\t}\n'),
     (SCENES, '\t\tif k != "studio.scene" && k != "slate.start" {\n\t\t\tb.Slots[k] = v\n', '\t\tif k != "studio.scene" && k != "slate.start" && !narrationName(k) {\n\t\t\tb.Slots[k] = v\n'),
     (SCENES, '\t\tif k != "studio.scene" && k != "slate.start" {\n\t\t\tcacheRequest.Bind[k] = v\n', '\t\tif k != "studio.scene" && k != "slate.start" && !narrationName(k) {\n\t\t\tcacheRequest.Bind[k] = v\n'),
-    (SCENES, '\t}{l.Brand, selected, assetDigest}, struct {\n', '\t}{l.Brand, unnarrated(selected), assetDigest}, struct {\n'),
-    (SCENES, '\t}{l.Brand, j.Scene, j.AssetDigest}, struct {\n', '\t}{l.Brand, unnarrated(j.Scene), j.AssetDigest}, struct {\n'),
     (MOMENTS, 'func (s *Service) OpenMoment(\n', 'func (s *Service) openMoment(\n'),
     (MOMENTS, 'func (m *MomentStream) ReadFrame(video []byte) ([]byte, error) {\n', 'func (m *MomentStream) readFrame(video []byte) ([]byte, error) {\n'),
     (MOMENTS, '\tmixer                      overlayMixer\n', '\tmixer                      overlayMixer\n\tvoice                      *voiceOver\n'),
-    (REPAIR, '\tif vm, ok := sm["video"].(map[string]any); ok {\n', '\trepairNarration(sm, role, dur)\n\n\tif vm, ok := sm["video"].(map[string]any); ok {\n'),
-    (VALIDATION, '\t\tif len(sc.Sounds) > 4 {\n', '\t\tif err = validateNarration(sc, where, role.Duration); err != nil {\n\t\t\treturn err\n\t\t}\n\t\tif len(sc.Sounds) > 4 {\n'),
+    (REPAIR, '\tif sliceContains(scene.LayerTypes, t) {\n', '\tif t == scene.NarrationType || sliceContains(scene.LayerTypes, t) {\n'),
+    (VALIDATION, '\t\tif len(sc.Sounds) > 4 {\n', '\t\tif err = validateNarrations(sc, where); err != nil {\n\t\t\treturn err\n\t\t}\n\t\tif len(sc.Sounds) > 4 {\n'),
+    (STYLES, '\tvar raw struct {\n\t\tDocument json.RawMessage `json:"document"`\n\t}\n', '\tvar raw struct {\n\t\tDocument  json.RawMessage `json:"document"`\n\t\tNarration *sceneNarration `json:"narration"`\n\t}\n'),
+    (STYLES, '\tv.Document = d\n', '\tv.Document = d\n\tv.Document.Layers = raw.Narration.layerFor(StyleScene(v))\n'),
+    # No plan has the voice: it is mixed in on air, and another phrase must not render the scene again.
+    (SCENES, '\t// Plans mutate their own document (durations, bug layout, bindings). Copy it\n', '\tselected.Document.Layers, d.Layers = scene.WithoutNarration(selected.Document.Layers), scene.WithoutNarration(d.Layers)\n\t// Plans mutate their own document (durations, bug layout, bindings). Copy it\n'),
     (ROUTES, '\ts.StudioRoutes(r)\n', '\ts.StudioRoutes(r)\n\ts.narratorRoutes(r)\n'),
     # The sound of the video behind a scene, when the scene asks for it.
     (STYLES, '\tKeyGreen    bool ', '\tSound       bool    `json:"sound,omitempty"`       // heard behind the scene too\n\tKeyGreen    bool '),
@@ -1155,10 +1161,7 @@ function loadCustomFont(id: string): Promise<void> {
     (UPLOADS, '\tif path == "/api/onair/assets" {\n', '\tif path == "/api/onair/assets" || path == "/api/onair/narrator/voices" {\n'),
     (SAMPLES, '\to.Upcoming = func(ctx context.Context) []core.ClipRequest { return a.livetv.GraphicsRequests(ctx, "") }\n', '\to.Upcoming = func(ctx context.Context) []core.ClipRequest { return a.livetv.GraphicsRequests(ctx, "") }\n\to.Narrations = func(ctx context.Context) []core.ClipRequest { return a.livetv.NarrationRequests(ctx) }\n'),
     (ONAIR, 'func (s *Service) clipRequest(c Channel, p Programme, snapshots ...[]Programme) core.ClipRequest {\n', 'func (s *Service) cardRequest(c Channel, p Programme, snapshots ...[]Programme) core.ClipRequest {\n'),
-    (STUDIO, 'import type { BugSettings, StyleScreens } from "./model";\n', 'import type { BugSettings, StyleScreens } from "./model";\nimport type { SceneNarration } from "./narrator";\n'),
-    (STUDIO, '  sounds: SceneSound[];\n  video?: SceneVideo;\n};\n', '  sounds: SceneSound[];\n  video?: SceneVideo;\n  /** What a cloned voice says over the scene. */\n  narration?: SceneNarration;\n};\n'),
     (INSPECTOR, 'import { VideoPicker } from "./VideoPicker";\n', 'import { VideoPicker } from "./VideoPicker";\nimport { NarrationPanel } from "./NarrationPanel";\n'),
-    (INSPECTOR, '        <InspectorSection title={t("Background video")} open>\n', '        <NarrationPanel\n          key={p.scene.id}\n          scene={p.scene}\n          slots={p.bindings?.slots}\n          duration={p.scene.document.duration}\n          onChange={changeScene}\n        />\n        <InspectorSection title={t("Background video")} open>\n'),
     (LIBRARY, '  LayoutGrid,\n  Type,\n', '  LayoutGrid,\n  Mic,\n  Type,\n'),
     (LIBRARY, 'import { useMediaURL } from "../onair/useMediaURL";\n', 'import { useMediaURL } from "../onair/useMediaURL";\nimport { NarratorVoices } from "./NarratorVoices";\n'),
     (LIBRARY, '  return <LibraryGrid filters={false} toolbarActions={toolbarActions} />;\n', '  const [params] = useSearchParams();\n  if (params.get("kind") === "voice") return <NarratorVoices toolbarActions={toolbarActions} />;\n  return <LibraryGrid filters={false} toolbarActions={toolbarActions} />;\n'),
@@ -1475,6 +1478,52 @@ export function clipArtwork(l: Layer, bindings: SceneBindings): Layer {
     (COPIESOF, "DecodeOwner: group})\n\tif result.err != nil {\n\t\treturn\n\t}\n\tresult.decoder = &primedProgrammeDecoder{", "DecodeOwner: group}\n\tresult.decoder, first, result.err = p.startProgrammeDecoder(ctx, life, request)\n\tif result.err != nil {\n\t\treturn\n\t}\n\t// The guessed tracks of a file that isn't measured yet have only one audio.\n\tif audio, known := p.measuredAudioTrack(ctx, ps.ID, info, candidate.Item.Key); known && audio != request.AudioIndex {\n\t\tfirst.ReleaseVideo()\n\t\tresult.decoder.Close()\n\t\trequest.AudioIndex = audio\n\t\tif result.decoder, first, result.err = p.startProgrammeDecoder(ctx, life, request); result.err != nil {\n\t\t\treturn\n\t\t}\n\t}\n\tresult.decoder = &primedProgrammeDecoder{"),
     (CLOCK, '\tb.logger.Debug("broadcast input abandoned",', '\tb.logger.Log(b.ctx, abandonedLevel(p, now), "broadcast input abandoned",'),
     (BREAKSOFF, 'if fmt.Sprint(offsets) != "[0s 10m0s]" || len(pb.caps[1].BroadcastExclude) != 1 {', 'if fmt.Sprint(offsets) != "[0s 10m0s]" || len(pb.caps[1].BroadcastExclude) != 0 {'),
+    # A narration is a layer: its place and its room in the timeline are its time on air.
+    (SCENE, '\tVideo       *VideoFile `json:"video,omitempty"`\n', '\tVideo       *VideoFile `json:"video,omitempty"`\n\tNarration   *Narration `json:"narration,omitempty"`\n'),
+    (SCENE, '\t\t\tif !one(l.Type, layerTypesAllowed) {\n', '\t\t\tif (l.Type == NarrationType) != (l.Narration != nil) {\n\t\t\t\treturn fmt.Errorf("layer %q: a narration needs a layer of its own", l.ID)\n\t\t\t}\n\t\t\tif l.Type != NarrationType && !one(l.Type, layerTypesAllowed) {\n'),
+    (REPAIR, '\tif !repairVideoLayer(lm) {\n', '\tif !repairVideoLayer(lm) || !repairNarrationLayer(lm) {\n'),
+    (REPAIR, '"reveal": true, "video": true,', '"reveal": true, "video": true, "narration": true,'),
+    (DRAWER, 'import type { Bindings, Look } from "./model";\n', 'import type { Bindings, Look } from "./model";\nimport type { Narration } from "./narrator";\n'),
+    (DRAWER, '  tint?: Value;\n  tintBlend?: string;\n', '  /** Of a layer that is heard, not seen: what a cloned voice says. */\n  narration?: Narration;\n  tint?: Value;\n  tintBlend?: string;\n'),
+    (DRAWER, '      if (l.hidden || (l.start && t < l.start) || (l.end && t >= l.end)) continue;\n      const r = ', '      if (unseen(l, t)) continue;\n      const r = '),
+    (DRAWER, '        if (l.hidden || (l.start && t < l.start) || (l.end && t >= l.end)) continue;\n        const {\n', '        if (unseen(l, t)) continue;\n        const {\n'),
+    (DRAWER, '/** Where in `SceneBindings.assets` a video layer finds ', '''/** Layers that nothing draws now. A narration is heard, never drawn. */
+export const unseen = (l: Layer, t: number) =>
+  l.type === "narration" || l.hidden || (l.start && t < l.start) || (l.end && t >= l.end);
+/** Where in `SceneBindings.assets` a video layer finds '''),
+    (PANEL, 'import { Type, Square, Image, Folder, Grid2X2, Sparkles, Film } from', 'import { Type, Square, Image, Folder, Grid2X2, Sparkles, Film, Mic } from'),
+    (PANEL, '    video: t("Video"),\n', '    video: t("Video"),\n    narration: t("Narration"),\n'),
+    (PANEL, '    video: Film,\n', '    video: Film,\n    narration: Mic,\n'),
+    (TIMELINE, '              {l.name || t("Layer")}\n', '              {l.name || (l.type === "narration" ? t("Narration") : t("Layer"))}\n'),
+    (INSPECTOR, '  return (\n    <section>\n      <div className="mb-1 flex items-center gap-2 text-sm font-semibold">\n', '''  if (layer.type === "narration")
+    return (
+      <NarrationPanel
+        key={layer.id}
+        layer={layer}
+        role={p.scene.role}
+        slots={p.bindings?.slots}
+        duration={p.scene.document.duration}
+        onChange={patch}
+      />
+    );
+  return (
+    <section>
+      <div className="mb-1 flex items-center gap-2 text-sm font-semibold">
+'''),
+    (INSERT, '  Film,\n  Database,\n', '  Film,\n  Mic,\n  Database,\n'),
+    (INSERT, 'import { clipNames, newClip } from "./ProgrammeClipPanel";\n', 'import { insertNarration, narrationNames } from "./narration-layer";\nimport { clipNames, newClip } from "./ProgrammeClipPanel";\n'),
+    (INSERT, '    ["next.clip", clipNames().next, Film],\n', '    ["next.clip", clipNames().next, Film],\n    ["next.narration", narrationNames().next, Mic],\n'),
+    (INSERT, '    ["later.clip", clipNames().later, Film],\n', '    ["later.clip", clipNames().later, Film],\n    ["later.narration", narrationNames().later, Mic],\n'),
+    (INSERT, '    ["now.clip", clipNames().now, Film],\n', '    ["now.clip", clipNames().now, Film],\n    ["now.narration", narrationNames().now, Mic],\n    ["own.narration", narrationNames().own, Mic],\n'),
+    (INSERT, '(([slot]) => fullScreen || !slot.endsWith(".clip"));\n', '(([slot]) => fullScreen || !/\\.(clip|narration)$/.test(slot));\n'),
+    (INSERT, '                if (slot.endsWith(".clip")) {\n', '''                if (slot.endsWith(".narration")) {
+                  setPanel("");
+                  const kind = slot.slice(0, -".narration".length);
+                  void insertNarration(kind, () => latest.current);
+                  return;
+                }
+                if (slot.endsWith(".clip")) {
+'''),
 ]
 COPIES = [
     ("onair/background_sound.go", "internal/onair/background_sound.go"),
@@ -1488,6 +1537,7 @@ COPIES = [
     ("web/narrator.ts", "web/src/pages/livetv/onair/narrator.ts"),
     ("web/narrator.test.tsx", "web/src/pages/livetv/onair/narrator.test.tsx"),
     ("web/SpeechTest.tsx", "web/src/pages/livetv/onair/SpeechTest.tsx"),
+    ("web/narration-layer.ts", "web/src/pages/livetv/onair/editor/narration-layer.ts"),
     ("web/NarrationPanel.tsx", "web/src/pages/livetv/onair/editor/NarrationPanel.tsx"),
     ("web/NarratorVoices.tsx", "web/src/pages/livetv/library/NarratorVoices.tsx"),
     ("livetv/stremio_narration_test.go", "internal/livetv/stremio_narration_test.go"),
@@ -1519,6 +1569,7 @@ COPIES = [
     ("web/drawn-bug.ts", "web/src/pages/livetv/onair/drawn-bug.ts"),
     ("scene/over_video.go", "internal/onair/scene/over_video.go"),
     ("scene/video_layer.go", "internal/onair/scene/video_layer.go"),
+    ("scene/narration_layer.go", "internal/onair/scene/narration_layer.go"),
     ("raster/movie.go", "internal/onair/raster/movie.go"),
     ("raster/stremio_movie_test.go", "internal/onair/raster/stremio_movie_test.go"),
     ("onair/video_layers.go", "internal/onair/video_layers.go"),

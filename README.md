@@ -95,7 +95,11 @@ Os trechos são preparados até 1 hora antes, um por vez, só para canais que al
 
 ## Narrador
 
-Uma voz clonada anuncia os programas nas cenas de tela cheia ("A seguir, {next.title}. Depois, {later.title}."). A frase usa as mesmas tags dos textos da cena: `{now.title}`, `{next.title}`, `{later.title}` e `{channel.name}`. A voz é criada em **Live TV → Biblioteca → Narrador**, com uma gravação curta e o texto dela; a frase, o modo de fala e o botão de testar, com a porcentagem, ficam nas configurações da cena, no painel direito da aba Design (sem nenhuma camada selecionada). Cada frase é gerada minutos antes de ir ao ar, só para canais que alguém está assistindo. Se não ficar pronta a tempo, a cena passa sem voz.
+Uma voz clonada anuncia os programas nas cenas de tela cheia. A voz é criada em **Live TV → Biblioteca → Narrador**, com uma gravação curta e o texto dela.
+
+Na aba Design, a narração é um elemento da cena, como um texto. Em **Dados ao vivo**, escolha a do programa atual, do próximo, do depois do próximo ou uma frase livre. Ela aparece na linha do tempo, onde você define o lugar e a duração, e cada cena pode ter até 8. Se a fala for maior que o bloco, ela acelera para caber, sem mudar o tom; se for menor, fica como está. Com a narração selecionada, o painel direito tem a frase, a voz, o modo de fala e o botão de testar. A frase usa as mesmas tags dos textos: `{now.title}`, `{next.title}`, `{later.title}` e `{channel.name}`.
+
+Cada frase é gerada minutos antes de ir ao ar, só para canais que alguém está assistindo. Se não ficar pronta a tempo, a cena passa sem voz.
 
 A geração roda em outro container, sem placa de vídeo, limitada por `cpus`:
 
