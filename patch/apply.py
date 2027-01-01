@@ -1428,6 +1428,8 @@ export function clipArtwork(l: Layer, bindings: SceneBindings): Layer {
               onChange={(on) => patch({ sound: on || undefined })}
             />
 '''),
+    # The timeline lists the layers in the same order as the list of layers.
+    (TIMELINE, '    layers.map((layer) => {\n      const l = layer as Timed,\n', '    [...layers].reverse().map((layer) => {\n      const l = layer as Timed,\n'),
 ]
 COPIES = [
     ("onair/background_sound.go", "internal/onair/background_sound.go"),
@@ -1495,6 +1497,7 @@ COPIES = [
     ("web/layer-videos.ts", "web/src/pages/livetv/onair/layer-videos.ts"),
     ("web/layer-videos.test.ts", "web/src/pages/livetv/onair/layer-videos.test.ts"),
     ("web/video-frames.ts", "web/src/pages/livetv/onair/editor/video-frames.ts"),
+    ("web/timeline-order.test.tsx", "web/src/pages/livetv/onair/editor/timeline-order.test.tsx"),
     ("web/SwitchRow.tsx", "web/src/pages/livetv/onair/editor/SwitchRow.tsx"),
     ("web/VideoLayerPanel.tsx", "web/src/pages/livetv/onair/editor/VideoLayerPanel.tsx"),
     ("web/ProgrammeClipPanel.tsx", "web/src/pages/livetv/onair/editor/ProgrammeClipPanel.tsx"),
