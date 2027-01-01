@@ -346,6 +346,14 @@ EDITS = [
         '  "m_1e308d142433f0": "A lista de pronúncias está grande demais.",\n'
         '  "m_168119ff9d6e1c": "Escolha uma voz.",\n'
         '  "m_07423440384944": "Escreva o que o narrador diz.",\n'
+        '  "m_1167fc5c212d78": "Programa atual: trecho",\n'
+        '  "m_0449bd639eb306": "Próximo programa: trecho",\n'
+        '  "m_08952c8de9b7f8": "Depois do próximo: trecho",\n'
+        '  "m_00494b80822d85": "Trecho do programa",\n'
+        '  "m_0d373c9e5f0841": "Sem trecho, mostrar",\n'
+        '  "m_1e110865135114": "Duração do trecho: {seconds} s",\n'
+        '  "m_0ff0cc5cfe36f1": "O trecho dura o mesmo que esta camada na linha do tempo, até 30 segundos. Ele não tem som.",\n'
+        '  "m_1f69892d3d1bdc": "Aqui aparece a imagem que fica no lugar dele. O servidor prepara o trecho antes de a cena ir ao ar, enquanto alguém assiste ao canal.",\n'
         '  "m_1a857e7366cdee": "Transformar em camada",\n'
         '  "m_13eeccaaa66577": "Como camada, o vídeo pode ser movido, redimensionado e colocado na frente ou atrás de qualquer item da cena.",\n'
         '  "m_004fce6542a476": "Onde essa cor estava, aparecem as camadas que ficam abaixo desta.",\n'
@@ -1340,6 +1348,56 @@ function loadCustomFont(id: string): Promise<void> {
     (SCENES, '\td = own\n\tif assetLoop(r.Moment) ', '\td = own\n\ts.placeClips(d.Layers, r)\n\tif assetLoop(r.Moment) '),
     (ITEMS, 'type Service struct {\n', 'type Service struct {\n\tclipsRefused sync.Map // titles without a clip, and until when\n\n'),
     (SAMPLES, '\to.Narrations = func(ctx context.Context) ', '\to.ProgrammeClips = func(ctx context.Context) { a.livetv.PrepareProgrammeClips(ctx) }\n\to.Narrations = func(ctx context.Context) '),
+    (DRAWER, '    keyStrength?: number;\n  };\n', '    keyStrength?: number;\n    /** What a programme\'s clip gives way to first: poster or backdrop. */\n    reserve?: string;\n  };\n'),
+    (DRAWER, 'export const movieKey = (layerId: string) => `video:${layerId}`;\n', '''export const movieKey = (layerId: string) => `video:${layerId}`;
+/** The programme whose clip a video layer shows, if it isn't a Library video. */
+export const clipSlot = (l: Layer) =>
+  l.type === "video" && typeof l.src === "string"
+    ? /^\\{(now|next|later)\\.clip\\}$/.exec(l.src)?.[1]
+    : undefined;
+/** A layer as it is drawn here: a programme's clip is the artwork in its place. */
+export function clipArtwork(l: Layer, bindings: SceneBindings): Layer {
+  const slot = clipSlot(l);
+  if (!slot) return l;
+  const kinds = l.video?.reserve === "backdrop" ? ["backdrop", "poster"] : ["poster", "backdrop"];
+  const kind = kinds.find((k) => resolve(`{${slot}.${k}}`, bindings)) ?? kinds[0]!;
+  const fit = kind === "poster" ? "contain" : l.fit;
+  return { ...l, type: "image", src: `{${slot}.${kind}}`, fit };
+}
+'''),
+    (DRAWER, '          const src = l.type === "video" ? movieKey(l.id) : s(l.src);\n', '          const shown = clipArtwork(l, bindings);\n          const src = shown.type === "video" ? movieKey(l.id) : s(shown.src);\n'),
+    (DRAWER, '            const scale = (l.fit === "contain" ? Math.min : Math.max)(w / im.width, h / im.height);\n', '            const scale = (shown.fit === "contain" ? Math.min : Math.max)(\n              w / im.width,\n              h / im.height,\n            );\n'),
+    (DRAWER, '      if (l.type !== "video") collect(l.src, l.tintBlend === "silhouette");\n', '      const shown = clipArtwork(l, bindings);\n      if (shown.type !== "video") collect(shown.src, l.tintBlend === "silhouette");\n'),
+    (CANVAS, '          if (isImage(l) && l.fit === "cover")\n', '          if (isImage(l) && (l.fit === "cover" || clipSlot(l)))\n'),
+    (INSERT, '    ["next.backdrop", t("Next backdrop"), Image],\n', '    ["next.backdrop", t("Next backdrop"), Image],\n    ["next.clip", clipNames().next, Film],\n'),
+    (INSERT, '    ["later.backdrop", t("Later backdrop"), Image],\n', '    ["later.backdrop", t("Later backdrop"), Image],\n    ["later.clip", clipNames().later, Film],\n'),
+    (INSERT, '    ["now.title", t("Now playing"), Film],\n', '    ["now.title", t("Now playing"), Film],\n    ["now.clip", clipNames().now, Film],\n'),
+    (INSERT, '    ["clock", t("Clock"), Clock],\n  ] as const;\n', '''    ["clock", t("Clock"), Clock],
+  ] as const;
+  const fullScreen = p.scene.role !== "lowerthird" && p.scene.role !== "bug";
+  const live = slots.filter(([slot]) => fullScreen || !slot.endsWith(".clip"));
+'''),
+    (INSERT, '          {slots.map(([slot, label, Icon]) => (\n', '          {live.map(([slot, label, Icon]) => (\n'),
+    (INSERT, '                add(slot.includes("poster") || ', '''                if (slot.endsWith(".clip")) {
+                  add("video", newClip(slot.slice(0, -".clip".length)));
+                  setPanel("");
+                  return;
+                }
+                add(slot.includes("poster") || '''),
+    (INSERT, 'import { libraryVideoSize } from "../layer-videos";\n', 'import { libraryVideoSize } from "../layer-videos";\nimport { clipNames, newClip } from "./ProgrammeClipPanel";\n'),
+    (CANVAS, '  evaluate,\n  type Scene,\n', '  clipSlot,\n  evaluate,\n  type Scene,\n'),
+    (INSPECTOR, 'import {\n  evaluate,\n  type Value,\n', 'import {\n  clipSlot,\n  evaluate,\n  type Value,\n'),
+    (INSPECTOR, 'import { VideoLayerPanel } from "./VideoLayerPanel";\n', 'import { ProgrammeClipPanel } from "./ProgrammeClipPanel";\nimport { VideoLayerPanel } from "./VideoLayerPanel";\n'),
+    (INSPECTOR, '      {layer.type === "video" && (\n', '''      {clipSlot(layer) && (
+        <ProgrammeClipPanel
+          key={layer.id}
+          layer={layer}
+          duration={p.scene.document.duration}
+          onChange={patch}
+        />
+      )}
+      {layer.type === "video" && !clipSlot(layer) && (
+'''),
 ]
 COPIES = [
     ("onair/background_sound.go", "internal/onair/background_sound.go"),
@@ -1408,6 +1466,8 @@ COPIES = [
     ("web/layer-videos.test.ts", "web/src/pages/livetv/onair/layer-videos.test.ts"),
     ("web/video-frames.ts", "web/src/pages/livetv/onair/editor/video-frames.ts"),
     ("web/VideoLayerPanel.tsx", "web/src/pages/livetv/onair/editor/VideoLayerPanel.tsx"),
+    ("web/ProgrammeClipPanel.tsx", "web/src/pages/livetv/onair/editor/ProgrammeClipPanel.tsx"),
+    ("web/programme-clip.test.tsx", "web/src/pages/livetv/onair/editor/programme-clip.test.tsx"),
     ("web/video-layer.test.tsx", "web/src/pages/livetv/onair/editor/video-layer.test.tsx"),
     ("web/ChromaKey.tsx", "web/src/pages/livetv/onair/editor/ChromaKey.tsx"),
     ("web/ChromaKey.test.tsx", "web/src/pages/livetv/onair/editor/ChromaKey.test.tsx"),
