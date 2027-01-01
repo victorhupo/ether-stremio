@@ -28,3 +28,4 @@
 - 2027-01-01: Ether 0.4.2, imagem `0.4.2-7edaae50`
 - 2027-01-01: Ether 0.4.2, imagem `0.4.2-6287ee3a`
 - 2027-01-01: Ether 0.4.2, imagem `0.4.2-595f2fb5`
+- 2027-01-01: Ether 0.4.2, imagem `0.4.2-accfa6e3`
