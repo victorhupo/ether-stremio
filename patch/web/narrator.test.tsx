@@ -1,0 +1,172 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { NarrationPanel } from "./editor/NarrationPanel";
+import { readPhrase, showPhrase, type Speech } from "./narrator";
+import type { StyleScene } from "./studio-model";
+import { NarratorVoices } from "../library/NarratorVoices";
+
+const voice = { id: "v1", name: "My voice", transcript: "Hello.", durationMs: 7000, createdAt: 1 };
+const scene = {
+  id: "s",
+  role: "upnext",
+  name: "Next",
+  enabled: true,
+  weight: 1,
+  document: { v: 1, moment: "upnext", duration: 8, poster: 1, layers: [] },
+  sounds: [],
+} as unknown as StyleScene;
+const slots = { "next.title": "Grachi", "later.title": "Kim Possible", "channel.name": "Disney" };
+
+let calls: { path: string; method: string; body?: Record<string, unknown> }[] = [];
+let state = "ready";
+let speech: Speech;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  calls = [];
+  state = "ready";
+  speech = { id: "abc", text: "Now, Grachi.", status: "queued", progress: 0 };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input).replace("/ether/api/onair/narrator", "");
+      const method = init?.method ?? "GET";
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+      calls.push({ path, method, body });
+      if (path.endsWith("/audio")) return new Response(new Blob(["RIFF"]), { status: 200 });
+      if (method === "DELETE") return new Response(null, { status: 204 });
+      if (path.startsWith("/tests")) return Response.json(speech);
+      if (path === "/pronunciations") return Response.json(body);
+      return Response.json({ state, percent: 37, voices: [voice], pronunciations: [] });
+    }),
+  );
+  URL.createObjectURL = vi.fn(() => "blob:voice");
+  URL.revokeObjectURL = vi.fn();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const wait = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+function Editor({ start, onChange }: { start: StyleScene; onChange?(s: StyleScene): void }) {
+  const [value, setValue] = useState(start);
+  return (
+    <NarrationPanel
+      scene={value}
+      slots={slots}
+      duration={8}
+      onChange={(next) => {
+        setValue(next);
+        onChange?.(next);
+      }}
+    />
+  );
+}
+
+it("writes the names with words, and saves them as tokens", () => {
+  const saved = "Now, {now}. Then, {next} on {channel}.";
+  const shown = showPhrase(saved);
+  expect(shown).toBe("Now, {current programme}. Then, {next programme} on {channel}.");
+  expect(readPhrase(shown)).toBe(saved);
+});
+
+it("is offered only on full-screen scenes", async () => {
+  for (const role of ["lowerthird", "bug"] as const) {
+    const { container, unmount } = render(<Editor start={{ ...scene, role }} />);
+    await wait();
+    expect(container.textContent).toBe("");
+    unmount();
+  }
+  expect(calls).toHaveLength(0);
+});
+
+it("adds a phrase, tests it with progress and plays it", async () => {
+  const onChange = vi.fn<(s: StyleScene) => void>();
+  render(<Editor start={scene} onChange={onChange} />);
+  await wait();
+  fireEvent.click(screen.getByRole("button", { name: "Add narration" }));
+  const added = onChange.mock.lastCall![0].narration!;
+  expect(added).toMatchObject({ text: "Now, {now}. Then, {next}.", voiceId: "v1", mood: "joy" });
+
+  fireEvent.change(screen.getByLabelText("Way of speaking"), { target: { value: "awe" } });
+  fireEvent.click(screen.getByRole("button", { name: "Test narration" }));
+  await wait();
+  const asked = calls.find((c) => c.path === "/tests" && c.method === "POST")!;
+  expect(asked.body).toMatchObject({
+    text: "Now, {now}. Then, {next}.",
+    voiceId: "v1",
+    mood: "awe",
+    now: "Grachi",
+    next: "Kim Possible",
+    channel: "Disney",
+  });
+  expect(screen.getByRole("status")).toHaveTextContent("Waiting its turn");
+
+  speech = { ...speech, status: "working", progress: 63 };
+  await wait(800);
+  expect(screen.getByRole("status")).toHaveTextContent("63%");
+  expect(screen.getByRole("button", { name: "Test narration" })).toBeDisabled();
+
+  speech = { ...speech, status: "done", progress: 100, durationMs: 5800 };
+  await wait(800);
+  await wait();
+  expect(screen.getByLabelText("Generated voice")).toHaveAttribute("src", "blob:voice");
+  expect(screen.getByText("5.8 s of voice")).toBeInTheDocument();
+  expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+
+  // Another phrase needs another test.
+  fireEvent.click(screen.getByRole("button", { name: "Another take" }));
+  expect(onChange.mock.lastCall![0].narration!.seed).not.toBe(added.seed);
+  expect(screen.queryByLabelText("Generated voice")).toBeNull();
+});
+
+it("warns when the phrase doesn't fit the scene, and stops a test nobody waits for", async () => {
+  render(<Editor start={{ ...scene, narration: narration() }} />);
+  await wait();
+  speech = { ...speech, status: "done", progress: 100, durationMs: 9100 };
+  fireEvent.click(screen.getByRole("button", { name: "Test narration" }));
+  await wait();
+  expect(screen.getByRole("alert")).toHaveTextContent("9.1 s");
+
+  speech = { id: "def", text: "", status: "working", progress: 10 };
+  fireEvent.click(screen.getByRole("button", { name: "Another take" }));
+  fireEvent.click(screen.getByRole("button", { name: "Test narration" }));
+  await wait(800);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel the test" }));
+  await wait();
+  expect(calls.at(-1)).toMatchObject({ path: "/tests/def", method: "DELETE" });
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
+it("shows the voices, the model's download and the pronunciations", async () => {
+  state = "downloading";
+  render(<NarratorVoices />);
+  await wait();
+  expect(screen.getByRole("status")).toHaveTextContent("37%");
+  state = "ready";
+  await wait(3100);
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.getByDisplayValue("My voice")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  fireEvent.change(screen.getByLabelText("Written as"), { target: { value: "Kim" } });
+  fireEvent.change(screen.getByLabelText("Spoken as"), { target: { value: "Quim" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await wait();
+  expect(calls.at(-1)).toMatchObject({
+    path: "/pronunciations",
+    method: "PUT",
+    body: [{ written: "Kim", spoken: "Quim" }],
+  });
+});
+
+function narration() {
+  return {
+    ...{ text: "{now}", voiceId: "v1", mood: "joy", intensity: "normal" },
+    ...{ at: 0.5, duck: 0.3, seed: 42 },
+  } as NonNullable<StyleScene["narration"]>;
+}

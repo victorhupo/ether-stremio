@@ -77,6 +77,30 @@ Uma imagem entra inteira no editor, com as proporções dela, e as alças aument
 
 Uma cena "Logo de canto" com imagem ou texto próprio vai ao ar como foi desenhada, parada. O Ether original a troca pela logo do estilo ou pelo nome do canal. Um endereço em "URL do logotipo" do canal também vale para a logo de canto.
 
+## Narrador
+
+Uma voz clonada anuncia os programas nas cenas de tela cheia ("Agora, {programa atual}. Depois, {próximo programa}."). A voz é criada em **Live TV → Biblioteca → Narrador**, com uma gravação curta e o texto dela; a frase, o modo de fala e o botão de testar, com a porcentagem, ficam na linha do tempo da cena. Cada frase é gerada minutos antes de ir ao ar, só para canais que alguém está assistindo. Se não ficar pronta a tempo, a cena passa sem voz.
+
+A geração roda em outro container, sem placa de vídeo, limitada por `cpus`:
+
+```yaml
+  ether-voz:
+    image: ghcr.io/victorhupo/ether-stremio:voz
+    container_name: ether-voz
+    restart: unless-stopped
+    cpus: 4
+    cpu_shares: 128
+    mem_limit: 12g
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ether_voz_modelo:/modelo
+```
+
+No serviço do Ether entra a variável `ETHER_NARRATOR_URL: http://ether-voz:8090`. Os dois precisam estar na mesma rede, e a porta 8090 não deve ser publicada: o serviço não tem senha. Na primeira vez ele baixa o modelo (4,5 GB) para o volume. O processador precisa ter AVX2.
+
+O motor é o [qwen3-tts](https://github.com/gabriele-mastrapasqua/qwen3-tts) (MIT), com o modelo Qwen3-TTS 1.7B Base (Apache-2.0). Use só a sua voz ou a de quem autorizou.
+
 ## Atualizações
 
 Duas vezes por dia, a automação confere se saiu uma versão estável do Ether, aplica a mudança, roda os testes e gera a imagem. Se a mudança não encaixar ou algum teste falhar, `latest` continua na última versão que funcionou. O histórico fica em [VERSOES.md](VERSOES.md).

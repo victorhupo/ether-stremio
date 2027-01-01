@@ -57,6 +57,8 @@ SCENE = "internal/onair/scene/scene.go"
 REPAIR = "internal/onair/repair.go"
 VALIDATION = "internal/onair/studio_validation.go"
 PLAYOUT = "internal/onair/playout.go"
+ROUTES = "internal/onair/handler.go"
+LIBRARY = "web/src/pages/livetv/library/Library.tsx"
 LOOKTAB = "web/src/pages/livetv/onair/LookTab.tsx"
 PORTUGUESE = "web/src/i18n/locales/pt-BR.json"
 EDITS = [
@@ -316,6 +318,81 @@ EDITS = [
         PORTUGUESE,
         '{\n  "m_',
         '{\n'
+        '  "m_18c800e5f18ed5": "Alegria",\n'
+        '  "m_01fdbcbdfc9f0f": "Tristeza",\n'
+        '  "m_0a2d5f993c414e": "Raiva",\n'
+        '  "m_1a3be6c02436e3": "Medo",\n'
+        '  "m_03c7dec080cc54": "Surpresa",\n'
+        '  "m_1d9bf39ef8d6f7": "Nojo",\n'
+        '  "m_114edd39e0120e": "Admiração",\n'
+        '  "m_020221abf7cba5": "Nostalgia",\n'
+        '  "m_04c5e8d1969820": "Desprezo",\n'
+        '  "m_1522849e6ad5eb": "Desaprovação",\n'
+        '  "m_126933431de699": "Remorso",\n'
+        '  "m_092ee1c75c589a": "Indignação",\n'
+        '  "m_11da35ac23872a": "Desespero",\n'
+        '  "m_19bf4154ec7a4b": "Leve",\n'
+        '  "m_0aa1c39621f364": "programa atual",\n'
+        '  "m_06a2b91fa6ed71": "próximo programa",\n'
+        '  "m_1c04f36fd97913": "canal",\n'
+        '  "m_102aeb8b8c8fa8": "Agora, {now}. Depois, {next}.",\n'
+        '  "m_09d62625cce4cf": "Dê um nome de até 80 letras para a voz.",\n'
+        '  "m_0db82cb2e40606": "Escreva exatamente o que é dito na gravação.",\n'
+        '  "m_0b6c95b8fc7150": "Não foi possível ler o som deste arquivo.",\n'
+        '  "m_0c5e8f3a7e62c6": "Use uma gravação de 3 a 30 segundos.",\n'
+        '  "m_1e308d142433f0": "A lista de pronúncias está grande demais.",\n'
+        '  "m_168119ff9d6e1c": "Escolha uma voz.",\n'
+        '  "m_07423440384944": "Escreva o que o narrador diz.",\n'
+        '  "m_0ea1c20aba518c": "Esta frase está longa demais.",\n'
+        '  "m_11d8d361a7e607": "O serviço de voz não está respondendo.",\n'
+        '  "m_1337a05d876bc9": "O modelo de voz ainda está baixando.",\n'
+        '  "m_03ef0592336b8e": "A gravação desta voz não foi encontrada.",\n'
+        '  "m_11f596f2b0542f": "Não foi possível gerar a voz. Tente de novo.",\n'
+        '  "m_0bc1c6d4be8270": "Testar",\n'
+        '  "m_184bcb4d9be11c": "Gerando a voz",\n'
+        '  "m_0c0952fd4d3c60": "Na fila",\n'
+        '  "m_0285fbd96a6212": "Gerando… {percent}%",\n'
+        '  "m_05d5f15891ca42": "Cancelar o teste",\n'
+        '  "m_15d3cc0cd0c5fc": "Voz gerada",\n'
+        '  "m_07c3229e775037": "Esta frase dura {seconds} s e a cena, {room} s: no canal ela não seria falada. Encurte a frase ou aumente a cena.",\n'
+        '  "m_11ada0e38081b3": "{seconds} s de fala",\n'
+        '  "m_13b36388a79207": "Programa atual",\n'
+        '  "m_0156e2a30f3be0": "Modo de fala",\n'
+        '  "m_00eab5ae0feb1a": "Intensidade",\n'
+        '  "m_0658f1a8c9c31d": "Adicionar narração",\n'
+        '  "m_07e00d0bb95d13": "Crie uma voz primeiro: Biblioteca, Narrador.",\n'
+        '  "m_063db69c225753": "Narração",\n'
+        '  "m_0370ec5492018a": "Remover narração",\n'
+        '  "m_017d4030e0d64f": "O que o narrador diz",\n'
+        '  "m_1df20986048737": "Programa atual é o que começa depois desta tela; próximo programa é o que vem em seguida. Se um nome faltar ou se repetir, a frase dele não é falada.",\n'
+        '  "m_09cc0458faf589": "Voz",\n'
+        '  "m_15d0cb4a55fcc7": "Escolha uma voz",\n'
+        '  "m_1107e0268e7b15": "Começa em (segundos)",\n'
+        '  "m_001d7677f800ba": "Música durante a fala",\n'
+        '  "m_1d18ca41b773be": "O serviço de voz não está pronto. Veja em Biblioteca, Narrador.",\n'
+        '  "m_0db879179daf0b": "A mesma frase, dita de outro jeito",\n'
+        '  "m_1baa1b4788331a": "Outra versão",\n'
+        '  "m_07960ad213f650": "Narrador",\n'
+        '  "m_075756f455f87b": "Nova voz",\n'
+        '  "m_14586031642211": "Uma voz clonada de uma gravação curta, para anunciar os programas nas cenas de tela cheia. Use em Design, na linha do tempo da cena.",\n'
+        '  "m_0b8a8044bc45e9": "O serviço de voz ainda não está ligado a este servidor.",\n'
+        '  "m_176446025d4a33": "Baixando o modelo de voz",\n'
+        '  "m_1676a809beff91": "Baixando o modelo de voz… {percent}%",\n'
+        '  "m_150a5d9d40d523": "Nenhuma voz ainda.",\n'
+        '  "m_1651f9115a7b10": "De 6 a 12 segundos de uma pessoa falando, sem música nem ruído. O narrador copia também o ritmo da gravação.",\n'
+        '  "m_0b6c89a77f3559": "O que é dito na gravação",\n'
+        '  "m_10dc25230380b2": "Gravação da voz",\n'
+        '  "m_07e16005d9c135": "Palavra por palavra. Um texto errado faz a voz tropeçar.",\n'
+        '  "m_1f79132ddefdbb": "Use só a sua voz ou a de alguém que autorizou.",\n'
+        '  "m_1fadc52ff5ae1d": "Salvar voz",\n'
+        '  "m_000484dc666049": "Excluir esta voz?",\n'
+        '  "m_064b39bcb9fa97": "As cenas que usam esta voz vão ao ar sem narrador.",\n'
+        '  "m_186ef9c6198e5e": "Excluir voz",\n'
+        '  "m_04438b491b5bc7": "Frase para testar",\n'
+        '  "m_0619cdf6a315a7": "Pronúncia",\n'
+        '  "m_05d27f0676e8ea": "Se a voz lê um nome errado, escreva do jeito que se fala.",\n'
+        '  "m_15a01931cea3cd": "Como se escreve",\n'
+        '  "m_0756844a5f0457": "Como se fala",\n'
         '  "m_1ece5929b23f24": "Remover uma cor de fundo (chroma key)",\n'
         '  "m_1056d2933eb295": "Cor a remover",\n'
         '  "m_11338058136794": "Conta-gotas",\n'
@@ -1020,6 +1097,33 @@ function loadCustomFont(id: string): Promise<void> {
     # The corner logo leaves while the lower third is on screen.
     (OVERLAY, '\to.bug.blend(video, f, bugFade)\n', ''),
     (OVERLAY, '\tif !o.motion.blend(video, f, lowerAge, next) {\n', '\to.bug.blend(video, f, min(bugFade, o.logoFade(lowerAge, next)))\n\tif !o.motion.blend(video, f, lowerAge, next) {\n'),
+    # The narrator: a cloned voice reads a phrase with the programmes' names over a full-screen scene.
+    (STYLES, 'type StyleScene struct {\n\tID       string         `json:"id"`\n\tRole     string         `json:"role"`\n\tName     string         `json:"name"`\n\tEnabled  bool           `json:"enabled"`\n\tWeight   int            `json:"weight"`\n\tDocument scene.Document `json:"document"`\n\tSounds   []SceneSound   `json:"sounds"`\n\tVideo    *SceneVideo    `json:"video,omitempty"`\n}\n', 'type StyleScene struct {\n\tID        string          `json:"id"`\n\tRole      string          `json:"role"`\n\tName      string          `json:"name"`\n\tEnabled   bool            `json:"enabled"`\n\tWeight    int             `json:"weight"`\n\tDocument  scene.Document  `json:"document"`\n\tSounds    []SceneSound    `json:"sounds"`\n\tVideo     *SceneVideo     `json:"video,omitempty"`\n\tNarration *SceneNarration `json:"narration,omitempty"`\n}\n'),
+    (SCENES, '\tUpcoming       func(context.Context) []core.ClipRequest\n', '\tUpcoming       func(context.Context) []core.ClipRequest\n\tNarrations     func(context.Context) []core.ClipRequest // scenes with a voice, in the next hour\n'),
+    (SCENES, '\tlastVisMode    string\n', '\tlastVisMode    string\n\tnarrator       *narrator\n'),
+    (SCENES, 'ctx: ctx, cancel: cancel}\n', 'ctx: ctx, cancel: cancel}\n\ts.narrator = newNarrator(o, os.Getenv("ETHER_NARRATOR_URL"))\n'),
+    (SCENES, '\t\t\tgo s.runAssets()\n', '\t\t\tgo s.runAssets()\n\t\t\tif s.narrator.configured() {\n\t\t\t\ts.wg.Add(1)\n\t\t\t\tgo func(ctx context.Context) {\n\t\t\t\t\tdefer s.wg.Done()\n\t\t\t\t\ts.narrator.run(ctx, s.upcomingSpeech)\n\t\t\t\t}(s.ctx)\n\t\t\t}\n'),
+    (SCENES, '\t\tif k != "studio.scene" && k != "slate.start" {\n\t\t\tb.Slots[k] = v\n', '\t\tif k != "studio.scene" && k != "slate.start" && !narrationName(k) {\n\t\t\tb.Slots[k] = v\n'),
+    (SCENES, '\t\tif k != "studio.scene" && k != "slate.start" {\n\t\t\tcacheRequest.Bind[k] = v\n', '\t\tif k != "studio.scene" && k != "slate.start" && !narrationName(k) {\n\t\t\tcacheRequest.Bind[k] = v\n'),
+    (SCENES, '\t}{l.Brand, selected, assetDigest}, struct {\n', '\t}{l.Brand, unnarrated(selected), assetDigest}, struct {\n'),
+    (SCENES, '\t}{l.Brand, j.Scene, j.AssetDigest}, struct {\n', '\t}{l.Brand, unnarrated(j.Scene), j.AssetDigest}, struct {\n'),
+    (MOMENTS, 'func (s *Service) OpenMoment(\n', 'func (s *Service) openMoment(\n'),
+    (MOMENTS, 'func (m *MomentStream) ReadFrame(video []byte) ([]byte, error) {\n', 'func (m *MomentStream) readFrame(video []byte) ([]byte, error) {\n'),
+    (MOMENTS, '\tmixer                      overlayMixer\n', '\tmixer                      overlayMixer\n\tvoice                      *voiceOver\n'),
+    (REPAIR, '\tif vm, ok := sm["video"].(map[string]any); ok {\n', '\trepairNarration(sm, role, dur)\n\n\tif vm, ok := sm["video"].(map[string]any); ok {\n'),
+    (VALIDATION, '\t\tif len(sc.Sounds) > 4 {\n', '\t\tif err = validateNarration(sc, where, role.Duration); err != nil {\n\t\t\treturn err\n\t\t}\n\t\tif len(sc.Sounds) > 4 {\n'),
+    (ROUTES, '\ts.StudioRoutes(r)\n', '\ts.StudioRoutes(r)\n\ts.narratorRoutes(r)\n'),
+    (SAMPLES, '\to.Upcoming = func(ctx context.Context) []core.ClipRequest { return a.livetv.GraphicsRequests(ctx, "") }\n', '\to.Upcoming = func(ctx context.Context) []core.ClipRequest { return a.livetv.GraphicsRequests(ctx, "") }\n\to.Narrations = func(ctx context.Context) []core.ClipRequest { return a.livetv.NarrationRequests(ctx) }\n'),
+    (ONAIR, 'func (s *Service) clipRequest(c Channel, p Programme, snapshots ...[]Programme) core.ClipRequest {\n', 'func (s *Service) cardRequest(c Channel, p Programme, snapshots ...[]Programme) core.ClipRequest {\n'),
+    (STUDIO, 'import type { BugSettings, StyleScreens } from "./model";\n', 'import type { BugSettings, StyleScreens } from "./model";\nimport type { SceneNarration } from "./narrator";\n'),
+    (STUDIO, '  sounds: SceneSound[];\n  video?: SceneVideo;\n};\n', '  sounds: SceneSound[];\n  video?: SceneVideo;\n  /** What a cloned voice says over the scene. */\n  narration?: SceneNarration;\n};\n'),
+    (TIMELINE, 'import { SoundLane } from "./SoundLane";\n', 'import { SoundLane } from "./SoundLane";\nimport { NarrationPanel } from "./NarrationPanel";\n'),
+    (TIMELINE, '      {error && <p role="alert">{error}</p>}\n    </section>\n', '      {error && <p role="alert">{error}</p>}\n      <NarrationPanel\n        key={p.scene.id}\n        scene={p.scene}\n        slots={p.bindings?.slots}\n        duration={p.duration}\n        onChange={p.onChange}\n      />\n    </section>\n'),
+    (LIBRARY, '  LayoutGrid,\n  Type,\n', '  LayoutGrid,\n  Mic,\n  Type,\n'),
+    (LIBRARY, 'import { useMediaURL } from "../onair/useMediaURL";\n', 'import { useMediaURL } from "../onair/useMediaURL";\nimport { NarratorVoices } from "./NarratorVoices";\n'),
+    (LIBRARY, '  return <LibraryGrid filters={false} toolbarActions={toolbarActions} />;\n', '  const [params] = useSearchParams();\n  if (params.get("kind") === "voice") return <NarratorVoices toolbarActions={toolbarActions} />;\n  return <LibraryGrid filters={false} toolbarActions={toolbarActions} />;\n'),
+    (LIBRARY, '    ["font", t("Fonts"), Type],\n  ];\n  return (\n    <nav', '    ["font", t("Fonts"), Type],\n    ["voice", t("Narrator"), Mic],\n  ];\n  return (\n    <nav'),
+    (LIBRARY, '          {counts ? <span className="text-xs tabular-nums">{counts[key] ?? 0}</span> : null}\n', '          {counts && key !== "voice" ? (\n            <span className="text-xs tabular-nums">{counts[key] ?? 0}</span>\n          ) : null}\n'),
     # Menus of the design area stay inside the window.
     (DESIGN, "  Input,\n  Popover,\n  confirmDialog,\n", "  Input,\n  confirmDialog,\n"),
     (DESIGN, 'import { SubtabNav } from "../../../components/layout";\n', 'import { SubtabNav } from "../../../components/layout";\nimport { Popover } from "../../../components/FitPopover";\n'),
@@ -1039,6 +1143,17 @@ function loadCustomFont(id: string): Promise<void> {
     ],
 ]
 COPIES = [
+    ("onair/narration.go", "internal/onair/narration.go"),
+    ("onair/narrator.go", "internal/onair/narrator.go"),
+    ("onair/narrator_routes.go", "internal/onair/narrator_routes.go"),
+    ("onair/stremio_narrator_test.go", "internal/onair/stremio_narrator_test.go"),
+    ("livetv/narration.go", "internal/livetv/narration.go"),
+    ("web/narrator.ts", "web/src/pages/livetv/onair/narrator.ts"),
+    ("web/narrator.test.tsx", "web/src/pages/livetv/onair/narrator.test.tsx"),
+    ("web/SpeechTest.tsx", "web/src/pages/livetv/onair/SpeechTest.tsx"),
+    ("web/NarrationPanel.tsx", "web/src/pages/livetv/onair/editor/NarrationPanel.tsx"),
+    ("web/NarratorVoices.tsx", "web/src/pages/livetv/library/NarratorVoices.tsx"),
+    ("livetv/stremio_narration_test.go", "internal/livetv/stremio_narration_test.go"),
     ("onair/overlay_video.go", "internal/onair/overlay_video.go"),
     ("onair/overlay_video_test.go", "internal/onair/overlay_video_test.go"),
     ("livetv/animated_overlay.go", "internal/livetv/animated_overlay.go"),

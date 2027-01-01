@@ -1,0 +1,80 @@
+package livetv
+
+import (
+	"testing"
+	"time"
+
+	"github.com/braedonsaunders/ether/internal/core"
+)
+
+type speakingGraphics struct{ testGraphics }
+
+func (speakingGraphics) Narrated(r core.ClipRequest) bool { return r.Moment == "upnext" }
+
+// The voice says the programme that starts after the scene and the one after
+// it, and its phrases are asked for while somebody watches.
+func TestStremioNarrationNamesTheProgrammes(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0).UTC()
+	at := func(minutes int) time.Time { return now.Add(time.Duration(minutes) * time.Minute) }
+	show := func(key core.RatingKey, title string, from, to int, offset time.Duration) Programme {
+		return Programme{Item: Item{Key: key, Title: title}, Start: at(from), End: at(to), sourceOffset: offset}
+	}
+	a, b := core.MovieKey(1), core.MovieKey(2)
+	for name, c := range map[string]struct {
+		ps        []Programme
+		now, next string
+	}{
+		"two programmes": {[]Programme{show(a, "Antes", -5, 0, 0), {Item: Item{Slate: "upnext"}, Start: at(0), End: at(1)}, show(a, "Grachi", 1, 2, 0), show(b, "Raven", 2, 3, 0)}, "Grachi", "Raven"},
+		"cut by a break": {[]Programme{show(a, "Grachi", 1, 2, time.Minute), {Item: Item{Slate: "break"}, Start: at(2), End: at(3)}, show(a, "Grachi", 3, 4, 2*time.Minute), show(b, "Raven", 4, 5, 0)}, "Grachi", "Raven"},
+		"two in a row":   {[]Programme{show(a, "Grachi", 1, 2, 0), show(b, "Grachi", 2, 3, 0)}, "Grachi", "Grachi"},
+		"the last one":   {[]Programme{show(a, "Grachi", 1, 2, 0)}, "Grachi", ""},
+		"nothing":        {nil, "", ""},
+	} {
+		if gotNow, gotNext := namesAfter(c.ps, at(1)); gotNow != c.now || gotNext != c.next {
+			t.Errorf("%s: %q and %q", name, gotNow, gotNext)
+		}
+	}
+
+	s := testService(t, Options{Graphics: speakingGraphics{}, Now: func() time.Time { return now }})
+	c := testChannel()
+	c.Mode, c.Epoch = "order", now.Add(-time.Minute)
+	c.Look = &ChannelLook{LookID: "look", UpNext: true, Placement: "insert"}
+	c.Items = []Item{
+		{Key: a, Title: "Grachi", MediaType: "movie", DurationMS: 10 * 60000},
+		{Key: b, Title: "Raven", MediaType: "movie", DurationMS: 12 * 60000},
+	}
+	c, err := s.SaveChannel(t.Context(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := Programme{Start: now, End: now.Add(8 * time.Second), Item: Item{Slate: "upnext"}}
+	if r := s.clipRequest(c, card, nil); r.Bind["narration.now"] != "Raven" || r.Bind["narration.next"] != "Grachi" {
+		t.Errorf("names with a short snapshot: %v", r.Bind)
+	}
+	card.Item.Slate = "ident"
+	if r := s.clipRequest(c, card); r.Bind["narration.now"] != "" {
+		t.Errorf("a scene without a voice has its names: %v", r.Bind)
+	}
+	if list := s.NarrationRequests(t.Context()); len(list) != 0 {
+		t.Errorf("%d phrases with nobody watching", len(list))
+	}
+	s.mu.Lock()
+	s.sessions["viewer"] = &session{ctx: t.Context(), cancel: func() {}, info: SessionInfo{ID: "viewer", Channel: Channel{ID: c.ID}}}
+	s.mu.Unlock()
+	t.Cleanup(func() {
+		s.mu.Lock()
+		delete(s.sessions, "viewer")
+		s.mu.Unlock()
+	})
+	list := s.NarrationRequests(t.Context())
+	if len(list) < 4 || len(list) > 8 {
+		t.Fatalf("%d phrases for the next hour", len(list))
+	}
+	last := now
+	for _, r := range list {
+		if r.Moment != "upnext" || !r.Boundary.After(last) || r.Bind["narration.now"] == "" || r.Bind["narration.now"] == r.Bind["narration.next"] || r.Bind["narration.now"] != r.Bind["next.title"] {
+			t.Errorf("phrase at %s: %v", r.Boundary, r.Bind)
+		}
+		last = r.Boundary
+	}
+}

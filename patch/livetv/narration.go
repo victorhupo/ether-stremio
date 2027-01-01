@@ -1,0 +1,92 @@
+package livetv
+
+import (
+	"context"
+	"sort"
+	"time"
+
+	"github.com/braedonsaunders/ether/internal/core"
+	"github.com/braedonsaunders/ether/internal/onair"
+)
+
+// narrationAhead is how early a phrase is asked for. One takes about a minute.
+const narrationAhead = time.Hour
+
+// clipRequest is the request for a graphic, with the names its narrator says.
+func (s *Service) clipRequest(c Channel, p Programme, snapshots ...[]Programme) core.ClipRequest {
+	r := s.cardRequest(c, p, snapshots...)
+	if !s.narrated(r) {
+		return r
+	}
+	var now, next string
+	if len(snapshots) > 0 {
+		now, next = namesAfter(snapshots[0], p.End)
+	}
+	// A short snapshot may end before the second programme.
+	if next == "" {
+		now, next = namesAfter(s.withSeriesNames(s.serviceContext(), Schedule(s.graphicsChannel(c), p.Start, p.End.Add(24*time.Hour))), p.End)
+	}
+	onair.BindNarration(r, now, next)
+	return r
+}
+
+func (s *Service) narrated(r core.ClipRequest) bool {
+	g, ok := s.o.Graphics.(interface{ Narrated(core.ClipRequest) bool })
+	return ok && g.Narrated(r)
+}
+
+// namesAfter gives the programme that starts when a scene ends, and the one
+// after it. The rest of a programme cut by breaks is still the same programme.
+func namesAfter(ps []Programme, end time.Time) (now, next string) {
+	var first core.RatingKey
+	for _, p := range ps {
+		if p.Item.Key == 0 || p.Start.Before(end) {
+			continue
+		}
+		if first == 0 {
+			first, now = p.Item.Key, p.Item.Title
+			continue
+		}
+		if p.Item.Key == first && p.sourceOffset > 0 {
+			continue
+		}
+		return now, p.Item.Title
+	}
+	return now, ""
+}
+
+// NarrationRequests lists the scenes with a voice that each channel being
+// watched shows in the next hour, soonest first.
+func (s *Service) NarrationRequests(ctx context.Context) []core.ClipRequest {
+	active := s.activeWatchedChannels()
+	if len(active) == 0 {
+		return nil
+	}
+	cs, err := s.virtualChannels(ctx)
+	if err != nil {
+		return nil
+	}
+	now := s.o.Now()
+	var out []core.ClipRequest
+	for _, c := range cs {
+		if !c.Enabled || !active[c.ID] {
+			continue
+		}
+		c = s.graphicsChannel(c)
+		snapshot := s.withSeriesNames(ctx, Schedule(c, now, now.Add(narrationAhead+24*time.Hour)))
+		for _, p := range snapshot {
+			if p.Start.After(now.Add(narrationAhead)) {
+				break
+			}
+			if !p.Start.After(now) || p.Item.ReelClipID != "" || (!interstitial(p.Item) && p.Item.Slate != offAirSlate) {
+				continue
+			}
+			if r := s.clipRequest(c, p, snapshot); s.narrated(r) {
+				r.Boundary = p.Start
+				out = append(out, r)
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Boundary.Before(out[j].Boundary) })
+	return out
+}
