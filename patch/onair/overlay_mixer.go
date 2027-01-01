@@ -32,12 +32,18 @@ func (j renderJob) needsSplit() bool {
 }
 
 func (j renderJob) split() (base scene.Document, overlay scene.Document, ok bool) {
-	if j.overVideo() {
-		behind := 0
-		if j.keyed() {
-			behind = scene.BehindVideo(j.Doc)
-		}
+	behind := scene.ThroughVideos(j.Doc)
+	if behind > 0 {
+		defer func() { scene.RewriteLineupHeading(&base, j.Request.Bind["lineup.heading"]) }()
+	}
+	if j.keyed() {
+		behind = max(behind, scene.BehindVideo(j.Doc))
+	}
+	switch {
+	case j.overVideo():
 		return scene.SplitOverVideo(j.Doc, behind)
+	case behind > 0:
+		return scene.SplitAt(j.Doc, behind)
 	}
 	return scene.SplitSlotLayers(j.Doc)
 }

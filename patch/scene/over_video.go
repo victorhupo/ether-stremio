@@ -145,14 +145,18 @@ func SplitOverVideo(d Document, behind int) (base Document, overlay Document, sp
 			return base, overlay, true
 		}
 	}
+	return splitFrom(d, behind, func(l Layer) bool { return layerHasLiveSlot(l, d.Moment) || LayerBlends(l) })
+}
+
+// splitFrom splits a scene at its first layer that is drawn live. The first
+// behind layers are never.
+func splitFrom(d Document, behind int, live func(Layer) bool) (base Document, overlay Document, splittable bool) {
 	if len(d.Layers) == 0 {
 		return d, Document{}, false
 	}
 	base, overlay = cloneDocument(d), cloneDocument(d)
 	below, above := sceneLayers(&base), sceneLayers(&overlay)
-	first := slices.IndexFunc((*below)[behind:], func(l Layer) bool {
-		return layerHasLiveSlot(l, d.Moment) || LayerBlends(l)
-	})
+	first := slices.IndexFunc((*below)[behind:], live)
 	if first >= 0 {
 		first += behind
 	} else if first = len(*below); behind == 0 {

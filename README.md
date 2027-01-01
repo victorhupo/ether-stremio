@@ -79,6 +79,10 @@ Uma cena "Logo de canto" com imagem ou texto próprio vai ao ar como foi desenha
 
 No Ether original, o vídeo de fundo de uma cena sai sempre mudo. Aqui ele ganha a opção "Som do vídeo", desligada por padrão. Um vídeo em "Substituir cena" continua sempre com som, e o da tarja inferior, sempre mudo.
 
+## Vídeo como camada
+
+Nas cenas de tela cheia, um vídeo inserido pelo botão "Vídeo" vira uma camada: aparece na lista de camadas, muda de tamanho e de lugar como uma imagem, e o que fica abaixo dele (imagens, textos, o pôster ou a arte do programa) aparece atrás. Com a camada selecionada, o painel direito tem o encaixe, o ponto de início, o som e a cor a remover. Um vídeo que já era o fundo da cena continua como estava e ganha o botão "Transformar em camada". Cabem até 4 vídeos por cena. Cenas com vídeo em camada são preparadas em 720p, ou em 360p se o servidor demorar demais. A Tarja inferior continua com o vídeo de fundo.
+
 ## Narrador
 
 Uma voz clonada anuncia os programas nas cenas de tela cheia ("Agora, {programa atual}. Depois, {próximo programa}."). A voz é criada em **Live TV → Biblioteca → Narrador**, com uma gravação curta e o texto dela; a frase, o modo de fala e o botão de testar, com a porcentagem, ficam nas configurações da cena, no painel direito da aba Design (sem nenhuma camada selecionada). Cada frase é gerada minutos antes de ir ao ar, só para canais que alguém está assistindo. Se não ficar pronta a tempo, a cena passa sem voz.

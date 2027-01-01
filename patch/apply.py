@@ -57,6 +57,9 @@ SCENE = "internal/onair/scene/scene.go"
 REPAIR = "internal/onair/repair.go"
 VALIDATION = "internal/onair/studio_validation.go"
 PLAYOUT = "internal/onair/playout.go"
+FRAMES = "internal/onair/raster/sequence.go"
+REFERENCES = "internal/onair/scene_assets.go"
+GUIDE = "internal/onair/generate.go"
 ROUTES = "internal/onair/handler.go"
 UPLOADS = "internal/admin/http.go"
 LIBRARY = "web/src/pages/livetv/library/Library.tsx"
@@ -343,6 +346,11 @@ EDITS = [
         '  "m_1e308d142433f0": "A lista de pronúncias está grande demais.",\n'
         '  "m_168119ff9d6e1c": "Escolha uma voz.",\n'
         '  "m_07423440384944": "Escreva o que o narrador diz.",\n'
+        '  "m_1a857e7366cdee": "Transformar em camada",\n'
+        '  "m_13eeccaaa66577": "Como camada, o vídeo pode ser movido, redimensionado e colocado na frente ou atrás de qualquer item da cena.",\n'
+        '  "m_004fce6542a476": "Onde essa cor estava, aparecem as camadas que ficam abaixo desta.",\n'
+        '  "m_12130529292d43": "Escolher outro vídeo",\n'
+        '  "m_1a5de4757f307b": "Na linha do tempo, a duração desta camada é o tempo que o vídeo toca.",\n'
         '  "m_1abd83cbf81529": "O narrador fala só nas cenas de tela cheia, não na tarja inferior nem no logo de canto.",\n'
         '  "m_0ea1c20aba518c": "Esta frase está longa demais.",\n'
         '  "m_11d8d361a7e607": "O serviço de voz não está respondendo.",\n'
@@ -1076,8 +1084,6 @@ function loadCustomFont(id: string): Promise<void> {
     ),
     # A colour of the video can be transparent in any scene; the layers that fill the screen show through.
     (PICKER, 'import { LibraryPicker } from "../../library/LibraryPicker";\n', 'import { LibraryPicker } from "../../library/LibraryPicker";\nimport { ChromaKey } from "./ChromaKey";\n'),
-    (PICKER, '        canvas.width = 160;\n        canvas.height = 90;\n', '        canvas.width = 480;\n        canvas.height = 270;\n'),
-    (PICKER, '          ctx.drawImage(media, 0, 0, 160, 90);\n          result.push(canvas.toDataURL("image/jpeg"));\n', '          ctx.drawImage(media, 0, 0, 480, 270);\n          result.push(canvas.toDataURL());\n'),
     (CANVAS, '  video?: React.ReactNode;\n', '  video?: React.ReactNode;\n  /** What to draw over the video, when part of the document is behind it. */\n  picture?: Scene;\n'),
     (CANVAS, '    if (ctx) renderDocument(ctx, p.document, p.bindings, p.time);\n  }, [p.document, p.bindings, p.time]);\n', '    if (ctx) renderDocument(ctx, p.picture ?? p.document, p.bindings, p.time);\n  }, [p.picture, p.document, p.bindings, p.time]);\n'),
     (STAGE, 'import { useEffect, useRef, useState } from "react";\n', 'import { useEffect, useMemo, useRef, useState } from "react";\n'),
@@ -1158,6 +1164,175 @@ function loadCustomFont(id: string): Promise<void> {
             (LAYERS, "Button, Input, Popover", "Button, Input", "../FitPopover"),
         ]
     ],
+    # A video can be one of a scene's layers, with others behind it and in front.
+    (SCENE, '\t"image", "art", "logo", "gradient", "grid", "particles", "noise",\n}', '\t"image", "art", "logo", "gradient", "grid", "particles", "noise",\n\t"video",\n}'),
+    (SCENE, '\tLayers      []Layer    `json:"layers,omitempty"`\n}', '\tVideo       *VideoFile `json:"video,omitempty"`\n\tLayers      []Layer    `json:"layers,omitempty"`\n}'),
+    (SCENE, 'one(l.Type, "noise blob particles grid")', 'one(l.Type, "noise blob particles grid video")'),
+    (RASTER, '\tcase "image", "art", "logo", "noise":\n', '\tcase "image", "art", "logo", "noise", "video":\n'),
+    (RASTER, '\t\tif l.Type == "noise" {\n\t\t\tr.noise(tmp, inv, w, h, seed)\n\t\t} else {\n\t\t\tr.sample(tmp, l, inv, w, h)\n\t\t}\n', '\t\tswitch l.Type {\n\t\tcase "noise":\n\t\t\tr.noise(tmp, inv, w, h, seed)\n\t\tcase "video":\n\t\t\tr.movie(tmp, l, inv, w, h)\n\t\tdefault:\n\t\t\tr.sample(tmp, l, inv, w, h)\n\t\t}\n'),
+    (FRAMES, '\tcase "noise", "blob", "particles", "grid":\n\t\treturn true\n\t}\n\tfor _, v := range layerValues(&l) {\n', '\tcase "noise", "blob", "particles", "grid", "video":\n\t\treturn true\n\t}\n\tfor _, v := range layerValues(&l) {\n'),
+    (FRAMES, '\tprocedural      bool\n', '\tprocedural      bool\n\tmovies          int // what movieVersions said at the previous picture\n'),
+    (FRAMES, '\tif s.previous != nil && s.key == key && (!s.procedural || s.previousTime == t) {\n', '\tmovies := s.movieVersions()\n\tif s.previous != nil && s.key == key && (!s.procedural || s.previousTime == t) && s.movies == movies {\n'),
+    (FRAMES, '\ts.key = key\n\ts.previousTime = t\n', '\ts.key = key\n\ts.movies = movies\n\ts.previousTime = t\n'),
+    (REFERENCES, '\tmapAssetValue(&layer.Src, "image", visit)\n', '\tkind := "image"\n\tif layer.Type == "video" {\n\t\tkind = "video"\n\t}\n\tmapAssetValue(&layer.Src, kind, visit)\n'),
+    (REFERENCES, '\t\tif d != "" && (kind == "image" || assetDigest(d)) {\n', '\t\tif d != "" && kind != "video" && (kind == "image" || assetDigest(d)) {\n'),
+    (GUIDE, 'noise (x,y,w,h,seed,opacity).', 'noise (x,y,w,h,seed,opacity); video (src,x,y,w,h,fit:cover|contain — full-screen roles only, and only for supplied 64-hex Library video digests).'),
+    (REPAIR, '"reveal": true, "layers": true,\n', '"reveal": true, "video": true, "layers": true,\n'),
+    (REPAIR, '\tfor k := range lm {\n\t\tif !allowedLayerKeys[k] {\n', '\tif !repairVideoLayer(lm) {\n\t\treturn nil, false\n\t}\n\tfor k := range lm {\n\t\tif !allowedLayerKeys[k] {\n'),
+    (VALIDATION, '\t\tvar walk func([]scene.Layer) error\n', '\t\tif err = validateVideoLayers(sc, where); err != nil {\n\t\t\treturn err\n\t\t}\n\t\tvar walk func([]scene.Layer) error\n'),
+    (SCENES, '\t\tctx, stopRender = context.WithTimeout(ctx, 30*time.Second)\n', '\t\tctx, stopRender = context.WithTimeout(ctx, j.renderBudget())\n'),
+    (SCENES, '\t\te = s.o.Render(ctx, j.Doc, j.Bind, out)\n\t} else {\n', '\t\te = s.o.Render(ctx, j.Doc, j.Bind, out)\n\t} else if j.hasVideoLayers() {\n\t\te = s.renderVideoLayers(ctx, j, out, sounds, background)\n\t} else {\n'),
+    (MOMENTS, '\t\tseq := raster.NewSequence(stillJob.Doc, stillJob.Bind, 1280, 720)\n', '\t\ts.stillMovies(ctx, &stillJob, max(1, stillJob.Doc.Poster), 1280)\n\t\tseq := raster.NewSequence(stillJob.Doc, stillJob.Bind, 1280, 720)\n'),
+    (MOMENTS, '\t\t\tplate := renderFn(rawJob.Doc, rawJob.Bind, max(1, rawJob.Doc.Poster), 1280, 720)\n', '\t\t\ts.stillMovies(ctx, &rawJob, max(1, rawJob.Doc.Poster), 1280)\n\t\t\tplate := renderFn(rawJob.Doc, rawJob.Bind, max(1, rawJob.Doc.Poster), 1280, 720)\n'),
+    # A video among the layers of a scene, in the editor.
+    (PICKER, '  const [frames, setFrames] = useState<string[]>([]);\n', ''),
+    (PICKER, '''  useEffect(() => {
+    setFrames([]);
+    if (!video) return;
+    let cancelled = false,
+      url = "";
+    const media = document.createElement("video");
+    media.muted = true;
+    media.preload = "auto";
+    void apiBlob(studio.media(video.assetDigest))
+      .then(async (blob) => {
+        if (cancelled) return;
+        url = URL.createObjectURL(blob);
+        media.src = url;
+        await new Promise<void>((resolve, reject) => {
+          media.onloadedmetadata = () => resolve();
+          media.onerror = () => reject(new Error("Video decode failed"));
+        });
+        const canvas = document.createElement("canvas");
+        canvas.width = 160;
+        canvas.height = 90;
+        const ctx = canvas.getContext("2d")!;
+        const result: string[] = [];
+        for (let i = 0; i < 6 && !cancelled; i++) {
+          media.currentTime = Math.max(0.001, ((media.duration - 0.05) * i) / 6);
+          await new Promise<void>((resolve) => {
+            media.onseeked = () => resolve();
+          });
+          if (cancelled) return;
+          ctx.drawImage(media, 0, 0, 160, 90);
+          result.push(canvas.toDataURL("image/jpeg"));
+        }
+        if (!cancelled) setFrames(result);
+      })
+      .catch(() => setFrames([]));
+    return () => {
+      cancelled = true;
+      media.pause();
+      media.removeAttribute("src");
+      media.load();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [video?.assetDigest]);
+''', '  const { frames } = useVideoFrames(video?.assetDigest);\n'),
+    (PICKER, 'import { apiBlob } from "../../../../lib/api";\n', 'import { videoAsLayer } from "../behind-video";\nimport { useVideoFrames } from "./video-frames";\n'),
+    (PICKER, '          <ChromaKey role={scene.role} video={video} frames={frames} onChange={patch} />\n', '''          <ChromaKey role={scene.role} video={video} frames={frames} onChange={patch} />
+          {video.mode === "background" && scene.role !== "lowerthird" && scene.role !== "bug" ? (
+            <div className="space-y-1">
+              <Button variant="outline" onClick={() => onChange(videoAsLayer(scene, t("Video")))}>
+                {t("Turn into a layer")}
+              </Button>
+              <p className="text-xs text-fg-muted">
+                {t(
+                  "As a layer, the video can be moved, resized and put in front of or behind anything in the scene.",
+                )}
+              </p>
+            </div>
+          ) : null}
+'''),
+    (DRAWER, '  src?: Value;\n  tint?: Value;\n', '''  src?: Value;
+  /** Of a layer that shows a video: seconds to skip, its sound and the colour it is without. */
+  video?: {
+    offset?: number;
+    sound?: boolean;
+    keyGreen?: boolean;
+    keyColor?: string;
+    keyStrength?: number;
+  };
+  tint?: Value;
+'''),
+    (DRAWER, 'type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;\n', '/** Where in `SceneBindings.assets` a video layer finds what its video shows now. */\nexport const movieKey = (layerId: string) => `video:${layerId}`;\ntype Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;\n'),
+    (DRAWER, '        else if (["art", "logo", "image"].includes(l.type)) {\n          const src = s(l.src);\n', '        else if (["art", "logo", "image", "video"].includes(l.type)) {\n          const src = l.type === "video" ? movieKey(l.id) : s(l.src);\n'),
+    (DRAWER, '      collect(l.src, l.tintBlend === "silhouette");\n', '      if (l.type !== "video") collect(l.src, l.tintBlend === "silhouette");\n'),
+    (STAGE, 'import { useSceneBackdrop } from "./scene-backdrop";\n', 'import { useSceneBackdrop } from "./scene-backdrop";\nimport { showVideoStills, useLayerVideos } from "./layer-videos";\n'),
+    (STAGE, '        bindings = b;\n        if (!p.playing) draw();\n      },\n', '''        showVideoStills(
+          p.scene.document,
+          b,
+          () => live,
+          (shown) => {
+            bindings = shown;
+            if (!p.playing) draw();
+          },
+        );
+      },
+'''),
+    (STAGE, '  const shown = useSceneBackdrop(bindings, {\n', '''  const played = useLayerVideos(bindings, {
+    document: p.sceneVideo?.mode === "replace" ? undefined : p.document,
+    time: p.time,
+    playing: !!p.playing,
+    muted: !!p.muted,
+  });
+  const shown = useSceneBackdrop(played, {
+'''),
+    (REMIX, '  backdrop,\n}: {\n', '  backdrop,\n  films,\n}: {\n'),
+    (REMIX, '  backdrop?: ImageBitmap;\n}) {\n', '''  backdrop?: ImageBitmap;
+  /** What the videos among the layers show, when they are playing. */
+  films?: SceneBindings["assets"];
+}) {
+'''),
+    (REMIX, '          if (live) setLoaded(b);\n', '          if (!live) return;\n          if (films) setLoaded(b);\n          else showVideoStills(scene.document, b, () => live, setLoaded);\n'),
+    (REMIX, '    const bindings = { ...(loaded ?? (JSON.parse(bindingKey) as SceneBindings)), backdrop };\n', '    const base = loaded ?? (JSON.parse(bindingKey) as SceneBindings);\n    const bindings = { ...base, assets: { ...base.assets, ...films }, backdrop };\n'),
+    (REMIX, 'playing, hover, time, backdrop]);\n', 'playing, hover, time, backdrop, films]);\n'),
+    (SEQUENCE, 'import { useSceneBackdrop } from "../scene-backdrop";\n', 'import { useSceneBackdrop } from "../scene-backdrop";\nimport { useLayerVideos } from "../layer-videos";\n'),
+    (SEQUENCE, 'const noBindings: SceneBindings = { tokens: {}, slots: {} };\n', 'const noBindings: SceneBindings = { tokens: {}, slots: {}, assets: {} };\n'),
+    (SEQUENCE, '  const { backdrop } = useSceneBackdrop(noBindings, {\n', '''  const { assets: films } = useLayerVideos(noBindings, {
+    document: open && shown?.video?.mode !== "replace" ? scene : undefined,
+    time: sceneTime,
+    playing: open && playing,
+    muted,
+  });
+  const { backdrop } = useSceneBackdrop(noBindings, {
+'''),
+    (SEQUENCE, '          backdrop={backdrop}\n', '          backdrop={backdrop}\n          films={films}\n'),
+    (INSERT, 'import { libraryImageSize, newImageBox } from "./image-box";\n', 'import { libraryImageSize, newImageBox, newVideoBox } from "./image-box";\nimport { libraryVideoSize } from "../layer-videos";\n'),
+    (INSERT, '    glow: t("Glow"),\n  };\n', '    glow: t("Glow"),\n    video: t("Video"),\n  };\n'),
+    (INSERT, '          if (asset.kind === "video")\n            p.onChange({\n', '''          const overProgramme = p.scene.role === "lowerthird" || p.scene.role === "bug";
+          if (asset.kind === "video" && !overProgramme) {
+            const insert = (size: { w: number; h: number }) =>
+              add("video", {
+                src: asset.digest,
+                name: asset.name,
+                fill: undefined,
+                ...newVideoBox(size),
+              });
+            if (asset.width && asset.height) insert({ w: asset.width, h: asset.height });
+            else void libraryVideoSize(asset.digest).then(insert);
+          } else if (asset.kind === "video")
+            p.onChange({
+'''),
+    (INSPECTOR, '  loadSceneAssets,\n', ''),
+    (INSPECTOR, 'import { imageSize, isImage, toWholeImage } from "./image-box";\n', 'import { imageSize, isImage, loadImageSize, toWholeImage } from "./image-box";\n'),
+    (INSPECTOR, 'JSON.stringify(layer.src) : undefined;\n', 'JSON.stringify([layer.id, layer.src]) : undefined;\n'),
+    (INSPECTOR, '    void loadSceneAssets({ ...p.scene.document, layers: [layer] }, bindings)\n      .then((b) => {\n        if (live) setImages(b.assets);\n', '    void loadImageSize(p.scene.document, layer, bindings)\n      .then((assets) => {\n        if (live) setImages(assets);\n'),
+    (INSPECTOR, '        {layer.type !== "group" && color("fill", t("Fill"))}\n        {layer.type !== "group" && color("stroke", t("Stroke"))}\n', '        {!["group", "video"].includes(layer.type) && color("fill", t("Fill"))}\n        {!["group", "video"].includes(layer.type) && color("stroke", t("Stroke"))}\n'),
+    (INSPECTOR, '          {layer.type !== "group" && number("strokeWidth")}\n', '          {!["group", "video"].includes(layer.type) && number("strokeWidth")}\n'),
+    (INSPECTOR, '          .filter((key) => sourceFor(key)[key] !== undefined)\n', '          .filter((key) => sourceFor(key)[key] !== undefined)\n          .filter((key) => key !== "src" || layer.type !== "video")\n'),
+    (INSPECTOR, '      {["image", "art", "logo"].includes(layer.type) && (\n', '''      {layer.type === "video" && (
+        <VideoLayerPanel
+          key={layer.id}
+          layer={layer}
+          role={p.scene.role}
+          onChange={patch}
+          onFit={setImageFit}
+        />
+      )}
+      {["image", "art", "logo"].includes(layer.type) && (
+'''),
+    (INSPECTOR, 'import { VideoPicker } from "./VideoPicker";\n', 'import { VideoLayerPanel } from "./VideoLayerPanel";\nimport { VideoPicker } from "./VideoPicker";\n'),
 ]
 COPIES = [
     ("onair/background_sound.go", "internal/onair/background_sound.go"),
@@ -1197,6 +1372,11 @@ COPIES = [
     ("web/image-box.test.ts", "web/src/pages/livetv/onair/editor/image-box.test.ts"),
     ("web/drawn-bug.ts", "web/src/pages/livetv/onair/drawn-bug.ts"),
     ("scene/over_video.go", "internal/onair/scene/over_video.go"),
+    ("scene/video_layer.go", "internal/onair/scene/video_layer.go"),
+    ("raster/movie.go", "internal/onair/raster/movie.go"),
+    ("raster/stremio_movie_test.go", "internal/onair/raster/stremio_movie_test.go"),
+    ("onair/video_layers.go", "internal/onair/video_layers.go"),
+    ("onair/stremio_video_layers_test.go", "internal/onair/stremio_video_layers_test.go"),
     ("scene/stremio_over_video_test.go", "internal/onair/scene/stremio_over_video_test.go"),
     ("web/scene-backdrop.ts", "web/src/pages/livetv/onair/scene-backdrop.ts"),
     ("web/scene-backdrop.test.ts", "web/src/pages/livetv/onair/scene-backdrop.test.ts"),
@@ -1213,6 +1393,11 @@ COPIES = [
     ("web/color-key.test.ts", "web/src/pages/livetv/onair/color-key.test.ts"),
     ("web/behind-video.ts", "web/src/pages/livetv/onair/behind-video.ts"),
     ("web/behind-video.test.ts", "web/src/pages/livetv/onair/behind-video.test.ts"),
+    ("web/layer-videos.ts", "web/src/pages/livetv/onair/layer-videos.ts"),
+    ("web/layer-videos.test.ts", "web/src/pages/livetv/onair/layer-videos.test.ts"),
+    ("web/video-frames.ts", "web/src/pages/livetv/onair/editor/video-frames.ts"),
+    ("web/VideoLayerPanel.tsx", "web/src/pages/livetv/onair/editor/VideoLayerPanel.tsx"),
+    ("web/video-layer.test.tsx", "web/src/pages/livetv/onair/editor/video-layer.test.tsx"),
     ("web/ChromaKey.tsx", "web/src/pages/livetv/onair/editor/ChromaKey.tsx"),
     ("web/ChromaKey.test.tsx", "web/src/pages/livetv/onair/editor/ChromaKey.test.tsx"),
     ("web/SceneVideoView.tsx", "web/src/pages/livetv/onair/SceneVideoView.tsx"),

@@ -169,8 +169,8 @@ jobs:
           bash scripts/fetch-ffmpeg.sh linux-amd64
           export PATH="$PWD/dist/ffmpeg/linux-amd64:$PATH"
           go vet ./internal/livetv ./internal/onair/... ./internal/app
-          go test -count=1 -timeout 10m -v -run '^TestStremio(BackgroundVideoSound|CornerLogoYieldsToTheLowerThird|ColorKey|ColorKeyIsSaved|ColorKeyRemovesTheChosenColor|KeyedSceneShowsItsBackground|KeyedSceneKeepsTheProgrammesArtworkBehind|LayersBehindAKeyedVideo|LowerThirdPlaysOverTheProgramme|LowerThirdStaysStillWhenLate|LowerThirdMemory|LowerThirdMixesWithTheProgramme|LowerThirdMixesWhenItCan|SceneMixesWithItsVideo|SlowLayersAreSimplified|ScenesOverVideoSplit|TextBoxFits|TextBoxHoldsLongTitles|DrawnCornerLogoAirs)$' ./internal/livetv ./internal/onair ./internal/onair/raster ./internal/onair/scene | tee ../tarja.txt
-          [ "$(grep -c -- '^--- PASS: TestStremio' ../tarja.txt)" = 19 ]
+          go test -count=1 -timeout 10m -v -run '^TestStremio(BackgroundVideoSound|CornerLogoYieldsToTheLowerThird|ColorKey|ColorKeyIsSaved|ColorKeyRemovesTheChosenColor|KeyedSceneShowsItsBackground|KeyedSceneKeepsTheProgrammesArtworkBehind|LayersBehindAKeyedVideo|LowerThirdPlaysOverTheProgramme|LowerThirdStaysStillWhenLate|LowerThirdMemory|LowerThirdMixesWithTheProgramme|LowerThirdMixesWhenItCan|SceneMixesWithItsVideo|SlowLayersAreSimplified|ScenesOverVideoSplit|StillHasTheVideoLayer|TextBoxFits|TextBoxHoldsLongTitles|DrawnCornerLogoAirs|VideoIsALayer|VideoLayerAirs|VideoLayerKeepsTheProgrammeBehind|VideoLayerIsSaved)$' ./internal/livetv ./internal/onair ./internal/onair/raster ./internal/onair/scene | tee ../tarja.txt
+          [ "$(grep -c -- '^--- PASS: TestStremio' ../tarja.txt)" = 24 ]
           go test -count=1 -timeout 15m -run 'Overlay|Bug|LowerThird' ./internal/livetv
       - name: Tarja inferior com acesso simultâneo
         if: matrix.nome == 'tarja-simultanea'

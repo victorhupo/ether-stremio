@@ -14,10 +14,14 @@ func (s *Service) backgroundSound(ctx context.Context, sc StyleScene, path strin
 	if v == nil || !v.Sound || sc.Role == "standby" || s.o.FFmpeg == nil {
 		return nil
 	}
-	// The mix fails on a file without an audio stream, and the scene with it.
-	probe := exec.CommandContext(ctx, s.o.FFmpeg(), "-nostdin", "-loglevel", "error", "-i", path, "-map", "0:a:0", "-t", "0.1", "-f", "null", "-")
-	if probe.Run() != nil {
+	if !s.hasSound(ctx, path) {
 		return nil
 	}
 	return []encode.SoundInput{{Path: path, Start: v.Start, Volume: 1, FadeOut: 0.3}}
+}
+
+// hasSound reports whether the file has an audio stream. The mix fails on one
+// without, and the scene with it.
+func (s *Service) hasSound(ctx context.Context, path string) bool {
+	return exec.CommandContext(ctx, s.o.FFmpeg(), "-nostdin", "-loglevel", "error", "-i", path, "-map", "0:a:0", "-t", "0.1", "-f", "null", "-").Run() == nil
 }

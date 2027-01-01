@@ -1,14 +1,23 @@
-import { evaluate, loadSceneAssets, type Layer, type SceneBindings } from "../scene-renderer";
+import {
+  evaluate,
+  loadSceneAssets,
+  movieKey,
+  type Layer,
+  type Scene,
+  type SceneBindings,
+} from "../scene-renderer";
+import { libraryVideoSize } from "../layer-videos";
 import { change, reader, shift } from "./text-block";
 import { isAnimated } from "./keyframes";
 
 export type ImageSize = { w: number; h: number };
 
-export const isImage = (l: Layer) => ["image", "art", "logo"].includes(l.type);
+/** Whether a layer shows a picture with its own proportions. */
+export const isImage = (l: Layer) => ["image", "art", "logo", "video"].includes(l.type);
 
-/** The size of the image a layer shows, once it has loaded. */
+/** The size of the image or video a layer shows, once it has loaded. */
 export function imageSize(l: Layer, b: SceneBindings, t: number): ImageSize | undefined {
-  const src = String(evaluate(l.src, b, t) ?? "");
+  const src = l.type === "video" ? movieKey(l.id) : String(evaluate(l.src, b, t) ?? "");
   const image =
     b.assets && Object.hasOwn(b.assets, src)
       ? (b.assets[src] as unknown as { width: number; height: number })
@@ -70,6 +79,25 @@ export function newImageBox(size: ImageSize) {
   const w = Math.max(8, Math.round(size.w * scale)),
     h = Math.max(8, Math.round(size.h * scale));
   return { fit: "contain", x: (1920 - w) / 2, y: (1080 - h) / 2, w, h };
+}
+
+/** Where a new video goes: whole, as large as the scene allows. */
+export function newVideoBox(size: ImageSize) {
+  const scale = Math.min(1920 / size.w, 1080 / size.h);
+  const w = Math.max(8, Math.round(size.w * scale)),
+    h = Math.max(8, Math.round(size.h * scale));
+  return { fit: "contain", x: (1920 - w) / 2, y: (1080 - h) / 2, w, h };
+}
+
+/** Loads what `imageSize` has to know about a layer. */
+export async function loadImageSize(
+  doc: Scene,
+  l: Layer,
+  b: SceneBindings,
+): Promise<SceneBindings["assets"]> {
+  if (l.type !== "video") return (await loadSceneAssets({ ...doc, layers: [l] }, b)).assets;
+  const { w, h } = await libraryVideoSize(String(l.src ?? ""));
+  return { [movieKey(l.id)]: { width: w, height: h } as unknown as CanvasImageSource };
 }
 
 /** Reads the size of a Library image the server has no size for. */

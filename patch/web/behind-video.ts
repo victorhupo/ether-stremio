@@ -1,6 +1,7 @@
 import { DEFAULT_KEY_COLOR, DEFAULT_KEY_STRENGTH, type Chroma } from "./color-key";
 import { blends, type Layer, type Scene, type Value } from "./scene-renderer";
-import type { SceneVideo } from "./studio-model";
+import { newLayerId } from "./editor/scene-edit";
+import type { SceneVideo, StyleScene } from "./studio-model";
 
 /** The smallest and largest number that a value has over time. */
 function extent(v: Value | undefined, fallback: number): [number, number] | undefined {
@@ -52,11 +53,8 @@ function envelope(doc: Scene) {
     : undefined;
 }
 
-/**
- * Separates the layers at the bottom of a scene that fill the screen. Where
- * the scene's video is transparent, they show through.
- */
-export function splitBehindVideo(doc: Scene): { behind: Scene; front: Scene } {
+/** The scene's layers, and how many at the bottom fill the screen. */
+function background(doc: Scene) {
   const group = envelope(doc);
   const layers = group ? (group.layers ?? []) : doc.layers;
   let count = 0;
@@ -66,9 +64,43 @@ export function splitBehindVideo(doc: Scene): { behind: Scene; front: Scene } {
     count = i + 1;
   }
   const part = (some: Layer[]): Layer[] => (group ? [{ ...group, layers: some }] : some);
+  return { layers, count, part };
+}
+
+/**
+ * Separates the layers at the bottom of a scene that fill the screen. Where
+ * the scene's video is transparent, they show through.
+ */
+export function splitBehindVideo(doc: Scene): { behind: Scene; front: Scene } {
+  const { layers, count, part } = background(doc);
   return {
     behind: { ...doc, layers: part(layers.slice(0, count)), post: undefined },
     front: { ...doc, layers: part(layers.slice(count)) },
+  };
+}
+
+/** Makes a scene's background video one of its layers, where it was seen. */
+export function videoAsLayer(scene: StyleScene, name: string): StyleScene {
+  const { video, document: doc } = scene;
+  if (!video) return scene;
+  const { layers, count, part } = background(doc);
+  const { keyGreen, keyColor, keyStrength, sound, start } = video;
+  const layer: Layer = {
+    id: newLayerId(doc, "video"),
+    type: "video",
+    name,
+    src: video.assetDigest,
+    x: 0,
+    y: 0,
+    w: 1920,
+    h: 1080,
+    fit: video.fit,
+    video: { offset: start || undefined, sound, keyGreen, keyColor, keyStrength },
+  };
+  return {
+    ...scene,
+    video: undefined,
+    document: { ...doc, layers: part([...layers.slice(0, count), layer, ...layers.slice(count)]) },
   };
 }
 

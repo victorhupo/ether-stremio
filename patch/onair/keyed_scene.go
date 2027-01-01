@@ -18,11 +18,11 @@ func (j renderJob) keyed() bool {
 	return v != nil && v.Mode == "background" && v.KeyGreen && j.Request.AssetDigest == ""
 }
 
-// liveBackground returns what the programme puts in the layers behind a keyed
-// video, such as its artwork. It cannot be drawn later, over the video, so it
-// is part of the master.
+// liveBackground returns what the programme puts in the layers behind a video,
+// such as its artwork. It cannot be drawn later, over the video, so it is part
+// of the master.
 func (j renderJob) liveBackground(art map[string]string) (slots, pictures map[string]string) {
-	if !j.keyed() {
+	if !j.keyed() && !j.hasVideoLayers() {
 		return nil, nil
 	}
 	for _, slot := range scene.LiveSlots(j.Doc.Layers) {

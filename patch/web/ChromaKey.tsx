@@ -6,18 +6,24 @@ import { t } from "../../../../i18n";
 import { DEFAULT_KEY_COLOR, DEFAULT_KEY_STRENGTH, sampleColor } from "../color-key";
 import type { SceneVideo } from "../studio-model";
 
-/** Makes one colour of a scene's video transparent. */
+/** The colour that a video is without. */
+export type KeyFields = Pick<SceneVideo, "keyGreen" | "keyColor" | "keyStrength">;
+
+/** Makes one colour of a video transparent. */
 export function ChromaKey({
   role,
   video,
   frames,
   onChange,
+  layer = false,
 }: {
   role: string;
-  video: SceneVideo;
+  video: KeyFields & { mode?: SceneVideo["mode"] };
   /** Pictures of the video, to take the colour from. */
   frames: string[];
-  onChange(patch: Partial<SceneVideo>): void;
+  onChange(patch: KeyFields): void;
+  /** The video is one of the scene's layers. */
+  layer?: boolean;
 }) {
   const [picking, setPicking] = useState(false);
   const [shown, setShown] = useState(0);
@@ -120,11 +126,13 @@ export function ChromaKey({
         </>
       ) : null}
       {note(
-        overProgramme
-          ? t("Where this colour was, the programme shows through.")
-          : t(
-              "Where this colour was, the scene's background shows: the layers at the bottom that fill the screen. The other layers stay in front of the video.",
-            ),
+        layer
+          ? t("Where this colour was, the layers below this one show.")
+          : overProgramme
+            ? t("Where this colour was, the programme shows through.")
+            : t(
+                "Where this colour was, the scene's background shows: the layers at the bottom that fill the screen. The other layers stay in front of the video.",
+              ),
       )}
     </div>
   );
