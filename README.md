@@ -71,6 +71,8 @@ Uma fonte enviada por você aparece nos textos do editor; no Ether original, a t
 
 No editor, os textos são blocos: as alças mudam o tamanho do bloco, e a letra aumenta ou diminui para caber nele em uma linha, seja qual for o título. A altura do bloco é o maior tamanho da letra. Para um texto longo, "Linhas máx." deixa o bloco quebrar em mais linhas. No Ether original, as alças esticam o texto do momento, e um título maior passa do limite. Um texto antigo vira bloco quando você puxa uma alça, muda a largura ou a altura, ou escolhe "Bloco de texto" em "Ajuste". O Ether original não abre um estilo que tenha blocos.
 
+Uma imagem entra inteira no editor, com as proporções dela, e as alças aumentam ou diminuem a caixa junto com a imagem. No Ether original, a caixa tem sempre 400×200 e corta o resto. Uma imagem antiga deixa de ser cortada quando você puxa uma alça ou escolhe "Conter" em "Ajuste". "Preencher" continua preenchendo a caixa e cortando a sobra.
+
 Uma cena "Logo de canto" com imagem ou texto próprio vai ao ar como foi desenhada, parada. O Ether original a troca pela logo do estilo ou pelo nome do canal. Um endereço em "URL do logotipo" do canal também vale para a logo de canto.
 
 ## Atualizações

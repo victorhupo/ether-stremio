@@ -10,13 +10,19 @@ import { isAnimated } from "./keyframes";
 
 type Measured = NonNullable<ReturnType<typeof layerGeometry>[number]["text"]>;
 
-const reader = (b: SceneBindings, t: number) => (v: Value | undefined, fallback: number) => {
-  const n = Number(evaluate(v, b, t) ?? fallback);
-  return Number.isFinite(n) ? n : fallback;
-};
+export const reader =
+  (b: SceneBindings, t: number) =>
+  (v: Value | undefined, fallback: number): number => {
+    const n = Number(evaluate(v, b, t) ?? fallback);
+    return Number.isFinite(n) ? n : fallback;
+  };
 
 /** Changes a number, or each number of its animation. */
-function change(value: Value | undefined, current: number, by: (n: number) => number): Value {
+export function change(
+  value: Value | undefined,
+  current: number,
+  by: (n: number) => number,
+): Value {
   if (isAnimated(value) && value.keys.every((key) => typeof key[1] === "number"))
     return {
       ...value,
@@ -28,7 +34,13 @@ function change(value: Value | undefined, current: number, by: (n: number) => nu
 }
 
 /** Moves a layer by a distance measured in its own, unscaled coordinates. */
-function shift(l: Layer, dx: number, dy: number, b: SceneBindings, t: number): Partial<Layer> {
+export function shift(
+  l: Layer,
+  dx: number,
+  dy: number,
+  b: SceneBindings,
+  t: number,
+): Partial<Layer> {
   const n = reader(b, t);
   const scale = n(l.scale, 1),
     turn = n(l.rotate, 0),
