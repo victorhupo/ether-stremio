@@ -344,6 +344,7 @@ EDITS = [
         '  "m_1e308d142433f0": "A lista de pronúncias está grande demais.",\n'
         '  "m_168119ff9d6e1c": "Escolha uma voz.",\n'
         '  "m_07423440384944": "Escreva o que o narrador diz.",\n'
+        '  "m_1abd83cbf81529": "O narrador fala só nas cenas de tela cheia, não na tarja inferior nem no logo de canto.",\n'
         '  "m_0ea1c20aba518c": "Esta frase está longa demais.",\n'
         '  "m_11d8d361a7e607": "O serviço de voz não está respondendo.",\n'
         '  "m_1337a05d876bc9": "O modelo de voz ainda está baixando.",\n'
@@ -1119,8 +1120,8 @@ function loadCustomFont(id: string): Promise<void> {
     (ONAIR, 'func (s *Service) clipRequest(c Channel, p Programme, snapshots ...[]Programme) core.ClipRequest {\n', 'func (s *Service) cardRequest(c Channel, p Programme, snapshots ...[]Programme) core.ClipRequest {\n'),
     (STUDIO, 'import type { BugSettings, StyleScreens } from "./model";\n', 'import type { BugSettings, StyleScreens } from "./model";\nimport type { SceneNarration } from "./narrator";\n'),
     (STUDIO, '  sounds: SceneSound[];\n  video?: SceneVideo;\n};\n', '  sounds: SceneSound[];\n  video?: SceneVideo;\n  /** What a cloned voice says over the scene. */\n  narration?: SceneNarration;\n};\n'),
-    (TIMELINE, 'import { SoundLane } from "./SoundLane";\n', 'import { SoundLane } from "./SoundLane";\nimport { NarrationPanel } from "./NarrationPanel";\n'),
-    (TIMELINE, '      {error && <p role="alert">{error}</p>}\n    </section>\n', '      {error && <p role="alert">{error}</p>}\n      <NarrationPanel\n        key={p.scene.id}\n        scene={p.scene}\n        slots={p.bindings?.slots}\n        duration={p.duration}\n        onChange={p.onChange}\n      />\n    </section>\n'),
+    (INSPECTOR, 'import { VideoPicker } from "./VideoPicker";\n', 'import { VideoPicker } from "./VideoPicker";\nimport { NarrationPanel } from "./NarrationPanel";\n'),
+    (INSPECTOR, '        <InspectorSection title={t("Background video")} open>\n', '        <NarrationPanel\n          key={p.scene.id}\n          scene={p.scene}\n          slots={p.bindings?.slots}\n          duration={p.scene.document.duration}\n          onChange={changeScene}\n        />\n        <InspectorSection title={t("Background video")} open>\n'),
     (LIBRARY, '  LayoutGrid,\n  Type,\n', '  LayoutGrid,\n  Mic,\n  Type,\n'),
     (LIBRARY, 'import { useMediaURL } from "../onair/useMediaURL";\n', 'import { useMediaURL } from "../onair/useMediaURL";\nimport { NarratorVoices } from "./NarratorVoices";\n'),
     (LIBRARY, '  return <LibraryGrid filters={false} toolbarActions={toolbarActions} />;\n', '  const [params] = useSearchParams();\n  if (params.get("kind") === "voice") return <NarratorVoices toolbarActions={toolbarActions} />;\n  return <LibraryGrid filters={false} toolbarActions={toolbarActions} />;\n'),

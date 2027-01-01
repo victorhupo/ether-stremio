@@ -64,7 +64,7 @@ export function SpeechTest({ request, room }: { request: SpeechRequest; room?: n
     error || (current?.status === "error" ? narratorMessage(current.error ?? "") : "");
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Button
           size="sm"
           className="gap-2"
@@ -79,7 +79,7 @@ export function SpeechTest({ request, room }: { request: SpeechRequest; room?: n
             <Progress
               value={current.progress}
               aria-label={t("Generating the voice")}
-              className="h-1.5 flex-1"
+              className="h-1.5 min-w-16 flex-1"
             />
             <span role="status" className="text-xs tabular-nums text-fg-muted">
               {current.status === "queued"

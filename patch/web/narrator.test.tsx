@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Inspector } from "./editor/Inspector";
 import { NarrationPanel } from "./editor/NarrationPanel";
 import { readPhrase, showPhrase, type Speech } from "./narrator";
-import type { StyleScene } from "./studio-model";
+import type { Style, StyleScene } from "./studio-model";
 import { NarratorVoices } from "../library/NarratorVoices";
 
 const voice = { id: "v1", name: "My voice", transcript: "Hello.", durationMs: 7000, createdAt: 1 };
@@ -33,6 +34,7 @@ beforeEach(() => {
       const path = String(input).replace("/ether/api/onair/narrator", "");
       const method = init?.method ?? "GET";
       const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+      if (path.startsWith("/ether/")) return Response.json([]);
       calls.push({ path, method, body });
       // The test page's Blob is not the one Response reads.
       if (path.endsWith("/audio")) return { ok: true, blob: async () => new Blob(["RIFF"]) };
@@ -85,10 +87,21 @@ it("is offered only on full-screen scenes", async () => {
   for (const role of ["lowerthird", "bug"] as const) {
     const { container, unmount } = render(<Editor start={{ ...scene, role }} />);
     await wait();
-    expect(container.textContent).toBe("");
+    expect(container.textContent).toContain("only on full-screen scenes");
+    expect(screen.queryByRole("button", { name: "Add narration" })).toBeNull();
     unmount();
   }
   expect(calls).toHaveLength(0);
+});
+
+it("is in the scene's settings", async () => {
+  const onChange = vi.fn<(s: Style) => void>();
+  const style = { id: "st", name: "Style", scenes: [scene], controls: [] } as unknown as Style;
+  const view = { style, scene, onChange, bindings: { slots } };
+  render(<Inspector {...view} selected={[]} />);
+  await wait();
+  fireEvent.click(screen.getByRole("button", { name: "Add narration" }));
+  expect(onChange.mock.lastCall![0].scenes[0]!.narration).toMatchObject({ voiceId: "v1" });
 });
 
 it("adds a phrase, tests it with progress and plays it", async () => {

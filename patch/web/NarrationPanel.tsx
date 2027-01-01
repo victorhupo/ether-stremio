@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Input, Select, Textarea } from "@braedonsaunders/appkit-ui";
 import { Mic, RefreshCw, Trash2 } from "lucide-react";
 import { NumberInput } from "../../../../components/fields";
+import { InspectorSection } from "../../../../components/studio";
 import { t } from "../../../../i18n";
 import {
   INTENSITIES,
@@ -102,25 +103,40 @@ export function NarrationPanel({
       live = false;
     };
   }, [allowed]);
-  if (!allowed) return null;
+  if (!allowed)
+    return (
+      <InspectorSection title={t("Narration")} open>
+        <p className="text-[11px] text-fg-muted">
+          {t(
+            "The narrator speaks only on full-screen scenes, not on the lower third or the corner logo.",
+          )}
+        </p>
+      </InspectorSection>
+    );
   const voices = overview?.voices ?? [];
   if (!narration)
     return (
-      <div className="flex flex-wrap items-center gap-2 text-[10px] text-fg-muted">
-        <button
-          type="button"
-          className="inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-surface-hover disabled:opacity-40"
+      <InspectorSection title={t("Narration")} open>
+        <Button
+          size="sm"
+          className="gap-2"
           disabled={!voices.length}
           onClick={() => onChange({ ...scene, narration: newNarration(voices[0]!.id) })}
         >
-          <Mic size={11} />
+          <Mic size={14} />
           {t("Add narration")}
-        </button>
+        </Button>
         {overview && !voices.length ? (
-          <span>{t("Create a voice first: Library, Narrator.")}</span>
+          <p className="text-[11px] text-fg-muted">
+            {t("Create a voice first: Library, Narrator.")}
+          </p>
         ) : null}
-        {error ? <span role="alert">{error}</span> : null}
-      </div>
+        {error ? (
+          <p role="alert" className="text-[11px] text-danger">
+            {error}
+          </p>
+        ) : null}
+      </InspectorSection>
     );
   const patch = (change: Partial<SceneNarration>) =>
     onChange({ ...scene, narration: { ...narration, ...change } });
@@ -131,26 +147,11 @@ export function NarrationPanel({
   };
   const loops = scene.role === "offair";
   return (
-    <section
-      aria-label={t("Narration")}
-      className="my-2 space-y-3 rounded-lg border border-border p-3 text-xs"
-    >
-      <div className="flex items-center gap-2">
-        <Mic size={13} className="text-fg-muted" />
-        <h3 className="flex-1 font-semibold">{t("Narration")}</h3>
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-label={t("Remove narration")}
-          onClick={() => onChange({ ...scene, narration: undefined })}
-        >
-          <Trash2 size={13} />
-        </Button>
-      </div>
-      <div className="space-y-1">
+    <InspectorSection title={t("Narration")} open>
+      <div className="space-y-1 text-xs">
         <Textarea
           ref={phrase}
-          rows={2}
+          rows={3}
           className="w-full text-xs"
           aria-label={t("What the narrator says")}
           value={shown}
@@ -163,14 +164,14 @@ export function NarrationPanel({
             </Button>
           ))}
         </div>
-        <p className="text-fg-muted">
+        <p className="text-[11px] text-fg-muted">
           {t(
             "The current programme is the one that starts after this scene; the next one comes after it. If a name is missing or repeated, its sentence is left out.",
           )}
         </p>
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <label className="space-y-1">
+      <div className="grid grid-cols-2 items-end gap-3 text-xs">
+        <label className="col-span-2 space-y-1">
           <span>{t("Voice")}</span>
           <Select value={narration.voiceId} onChange={(e) => patch({ voiceId: e.target.value })}>
             {voices.some((v) => v.id === narration.voiceId) ? null : (
@@ -209,25 +210,27 @@ export function NarrationPanel({
         </label>
       </div>
       {overview && overview.state !== "ready" ? (
-        <p role="alert" className="text-fg-muted">
+        <p role="alert" className="text-xs text-fg-muted">
           {t("The voice service isn't ready. See Library, Narrator.")}
         </p>
       ) : null}
-      {error ? <p role="alert">{error}</p> : null}
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-64 flex-1">
-          <SpeechTest
-            request={{
-              text: narration.text,
-              voiceId: voices.some((v) => v.id === narration.voiceId) ? narration.voiceId : "",
-              mood: narration.mood,
-              intensity: narration.intensity,
-              seed: narration.seed,
-              ...sampleNames(scene.role, slots),
-            }}
-            room={loops ? undefined : duration}
-          />
-        </div>
+      {error ? (
+        <p role="alert" className="text-xs text-danger">
+          {error}
+        </p>
+      ) : null}
+      <SpeechTest
+        request={{
+          text: narration.text,
+          voiceId: voices.some((v) => v.id === narration.voiceId) ? narration.voiceId : "",
+          mood: narration.mood,
+          intensity: narration.intensity,
+          seed: narration.seed,
+          ...sampleNames(scene.role, slots),
+        }}
+        room={loops ? undefined : duration}
+      />
+      <div className="flex flex-wrap gap-2">
         <Button
           size="sm"
           variant="outline"
@@ -238,7 +241,16 @@ export function NarrationPanel({
           <RefreshCw size={13} />
           {t("Another take")}
         </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="gap-2"
+          onClick={() => onChange({ ...scene, narration: undefined })}
+        >
+          <Trash2 size={13} />
+          {t("Remove narration")}
+        </Button>
       </div>
-    </section>
+    </InspectorSection>
   );
 }
