@@ -34,7 +34,8 @@ beforeEach(() => {
       const method = init?.method ?? "GET";
       const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
       calls.push({ path, method, body });
-      if (path.endsWith("/audio")) return new Response(new Blob(["RIFF"]), { status: 200 });
+      // The test page's Blob is not the one Response reads.
+      if (path.endsWith("/audio")) return { ok: true, blob: async () => new Blob(["RIFF"]) };
       if (method === "DELETE") return new Response(null, { status: 204 });
       if (path.startsWith("/tests")) return Response.json(speech);
       if (path === "/pronunciations") return Response.json(body);
@@ -120,8 +121,10 @@ it("adds a phrase, tests it with progress and plays it", async () => {
   speech = { ...speech, status: "done", progress: 100, durationMs: 5800 };
   await wait(800);
   await wait();
-  expect(screen.getByLabelText("Generated voice")).toHaveAttribute("src", "blob:voice");
   expect(screen.getByText("5.8 s of voice")).toBeInTheDocument();
+  expect(calls.at(-1)!.path).toBe("/tests/abc/audio");
+  expect(URL.createObjectURL).toHaveBeenCalled();
+  expect(screen.getByLabelText("Generated voice")).toHaveAttribute("src", "blob:voice");
   expect(calls.some((c) => c.method === "DELETE")).toBe(false);
 
   // Another phrase needs another test.
