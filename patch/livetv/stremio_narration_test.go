@@ -48,7 +48,12 @@ func TestStremioNarrationNamesTheProgrammes(t *testing.T) {
 		t.Fatal(err)
 	}
 	card := Programme{Start: now, End: now.Add(8 * time.Second), Item: Item{Slate: "upnext"}}
-	if r := s.clipRequest(c, card, nil); r.Bind["narration.now"] != "Raven" || r.Bind["narration.next"] != "Grachi" {
+	// The voice says what the card shows, even from a snapshot that ends early.
+	shown := s.clipRequest(c, card).Bind
+	if shown["next.title"] == "" || shown["narration.now"] != shown["next.title"] || shown["narration.next"] != shown["later.title"] {
+		t.Errorf("the voice and the card differ: %v", shown)
+	}
+	if r := s.clipRequest(c, card, nil); r.Bind["narration.now"] != shown["narration.now"] || r.Bind["narration.next"] != shown["narration.next"] {
 		t.Errorf("names with a short snapshot: %v", r.Bind)
 	}
 	card.Item.Slate = "ident"
