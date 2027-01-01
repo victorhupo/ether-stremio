@@ -21,8 +21,8 @@ func TestStremioNarrationNamesTheProgrammes(t *testing.T) {
 	}
 	a, b := core.MovieKey(1), core.MovieKey(2)
 	for name, c := range map[string]struct {
-		ps        []Programme
-		now, next string
+		ps          []Programme
+		next, later string
 	}{
 		"two programmes": {[]Programme{show(a, "Antes", -5, 0, 0), {Item: Item{Slate: "upnext"}, Start: at(0), End: at(1)}, show(a, "Grachi", 1, 2, 0), show(b, "Raven", 2, 3, 0)}, "Grachi", "Raven"},
 		"cut by a break": {[]Programme{show(a, "Grachi", 1, 2, time.Minute), {Item: Item{Slate: "break"}, Start: at(2), End: at(3)}, show(a, "Grachi", 3, 4, 2*time.Minute), show(b, "Raven", 4, 5, 0)}, "Grachi", "Raven"},
@@ -30,8 +30,8 @@ func TestStremioNarrationNamesTheProgrammes(t *testing.T) {
 		"the last one":   {[]Programme{show(a, "Grachi", 1, 2, 0)}, "Grachi", ""},
 		"nothing":        {nil, "", ""},
 	} {
-		if gotNow, gotNext := namesAfter(c.ps, at(1)); gotNow != c.now || gotNext != c.next {
-			t.Errorf("%s: %q and %q", name, gotNow, gotNext)
+		if gotNext, gotLater := namesAfter(c.ps, at(1)); gotNext != c.next || gotLater != c.later {
+			t.Errorf("%s: %q and %q", name, gotNext, gotLater)
 		}
 	}
 
@@ -50,14 +50,22 @@ func TestStremioNarrationNamesTheProgrammes(t *testing.T) {
 	card := Programme{Start: now, End: now.Add(8 * time.Second), Item: Item{Slate: "upnext"}}
 	// The voice says what the card shows, even from a snapshot that ends early.
 	shown := s.clipRequest(c, card).Bind
-	if shown["next.title"] == "" || shown["narration.now"] != shown["next.title"] || shown["narration.next"] != shown["later.title"] {
+	if shown["next.title"] == "" || shown["narration.next"] != shown["next.title"] || shown["narration.later"] != shown["later.title"] {
 		t.Errorf("the voice and the card differ: %v", shown)
 	}
-	if r := s.clipRequest(c, card, nil); r.Bind["narration.now"] != shown["narration.now"] || r.Bind["narration.next"] != shown["narration.next"] {
+	if r := s.clipRequest(c, card, nil); r.Bind["narration.next"] != shown["narration.next"] || r.Bind["narration.later"] != shown["narration.later"] {
 		t.Errorf("names with a short snapshot: %v", r.Bind)
 	}
+	// What was on before the scene, and what goes on after a break.
+	before, _ := s.clipItem(c, card, "now")
+	if shown["narration.now"] == "" || shown["narration.now"] != before.Title {
+		t.Errorf("now playing is %q, want %q", shown["narration.now"], before.Title)
+	}
+	if got := s.nameBefore(c, Programme{Start: card.Start, End: card.End, Item: Item{Slate: "back"}}, "Raven"); got != "Raven" {
+		t.Errorf("back from a break with %q", got)
+	}
 	card.Item.Slate = "ident"
-	if r := s.clipRequest(c, card); r.Bind["narration.now"] != "" {
+	if r := s.clipRequest(c, card); r.Bind["narration.next"] != "" {
 		t.Errorf("a scene without a voice has its names: %v", r.Bind)
 	}
 	if list := s.NarrationRequests(t.Context()); len(list) != 0 {
@@ -77,7 +85,7 @@ func TestStremioNarrationNamesTheProgrammes(t *testing.T) {
 	}
 	last := now
 	for _, r := range list {
-		if r.Moment != "upnext" || !r.Boundary.After(last) || r.Bind["narration.now"] == "" || r.Bind["narration.now"] == r.Bind["narration.next"] || r.Bind["narration.now"] != r.Bind["next.title"] {
+		if r.Moment != "upnext" || !r.Boundary.After(last) || r.Bind["narration.next"] == "" || r.Bind["narration.next"] == r.Bind["narration.later"] || r.Bind["narration.next"] != r.Bind["next.title"] {
 			t.Errorf("phrase at %s: %v", r.Boundary, r.Bind)
 		}
 		last = r.Boundary

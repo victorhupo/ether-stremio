@@ -107,14 +107,13 @@ func (s *Service) narratorRoutes(r chi.Router) {
 		}
 		var in struct {
 			SceneNarration
-			Now     string `json:"now"`
-			Next    string `json:"next"`
+			narrationNames
 			Channel string `json:"channel"`
 		}
 		if !body(w, r, &in) {
 			return
 		}
-		sp, err := n.speech(in.phrase(in.Now, in.Next, in.Channel), in.SceneNarration)
+		sp, err := n.speech(in.phrase(in.narrationNames, in.Channel), in.SceneNarration)
 		if err != nil {
 			result(w, nil, err)
 			return

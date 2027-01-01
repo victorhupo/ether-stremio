@@ -20,16 +20,29 @@ func (s *Service) clipRequest(c Channel, p Programme, snapshots ...[]Programme) 
 	if !s.narrated(r) {
 		return r
 	}
-	var now, next string
+	var next, later string
 	if len(snapshots) > 0 {
-		now, next = namesAfter(snapshots[0], p.End)
+		next, later = namesAfter(snapshots[0], p.End)
 	}
 	// A short snapshot may end before the second programme.
-	if next == "" {
-		now, next = namesAfter(s.withSeriesNames(s.serviceContext(), Schedule(s.graphicsChannel(c), p.Start, p.End.Add(24*time.Hour))), p.End)
+	if later == "" {
+		next, later = namesAfter(s.withSeriesNames(s.serviceContext(), Schedule(s.graphicsChannel(c), p.Start, p.End.Add(24*time.Hour))), p.End)
 	}
-	onair.BindNarration(r, now, next)
+	onair.BindNarration(r, s.nameBefore(c, p, next), next, later)
 	return r
+}
+
+// nameBefore gives the programme that was on before a scene. Back from a break,
+// it is the one that goes on.
+func (s *Service) nameBefore(c Channel, p Programme, next string) string {
+	if p.Item.Slate == "back" {
+		return next
+	}
+	item, ok := s.clipItem(c, p, "now")
+	if !ok {
+		return ""
+	}
+	return s.withSeriesNames(s.serviceContext(), []Programme{{Item: item}})[0].Item.Title
 }
 
 func (s *Service) narrated(r core.ClipRequest) bool {
@@ -39,22 +52,22 @@ func (s *Service) narrated(r core.ClipRequest) bool {
 
 // namesAfter gives the programme that starts when a scene ends, and the one
 // after it. The rest of a programme cut by breaks is still the same programme.
-func namesAfter(ps []Programme, end time.Time) (now, next string) {
+func namesAfter(ps []Programme, end time.Time) (next, later string) {
 	var first core.RatingKey
 	for _, p := range ps {
 		if p.Item.Key == 0 || p.Start.Before(end) {
 			continue
 		}
 		if first == 0 {
-			first, now = p.Item.Key, p.Item.Title
+			first, next = p.Item.Key, p.Item.Title
 			continue
 		}
 		if p.Item.Key == first && p.sourceOffset > 0 {
 			continue
 		}
-		return now, p.Item.Title
+		return next, p.Item.Title
 	}
-	return now, ""
+	return next, ""
 }
 
 // NarrationRequests lists the scenes with a voice that each channel being

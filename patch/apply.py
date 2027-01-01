@@ -65,6 +65,12 @@ UPLOADS = "internal/admin/http.go"
 LIBRARY = "web/src/pages/livetv/library/Library.tsx"
 LOOKTAB = "web/src/pages/livetv/onair/LookTab.tsx"
 PORTUGUESE = "web/src/i18n/locales/pt-BR.json"
+PODS = "internal/livetv/pods.go"
+RULES = "web/src/pages/livetv/onair/editor/studio-validation.ts"
+MOCK = "web/src/mock/onair.ts"
+CORPUS = "internal/onair/testdata/studio-validation.json"
+LIMITS = "internal/onair/scene/scene_test.go"
+DRAFTS = "internal/onair/service_test.go"
 EDITS = [
     (CHANNELS, "\tfirstCopySoftwareKbps = 10000\n\tfirstCopyHardwareKbps = 20000\n", "\tfirstCopySoftwareKbps = 30000\n\tfirstCopyHardwareKbps = 30000\n"),
     # An episode on an own channel is listed as its series, with its own name beside it.
@@ -335,10 +341,8 @@ EDITS = [
         '  "m_092ee1c75c589a": "Indignação",\n'
         '  "m_11da35ac23872a": "Desespero",\n'
         '  "m_19bf4154ec7a4b": "Leve",\n'
-        '  "m_0aa1c39621f364": "programa atual",\n'
         '  "m_06a2b91fa6ed71": "próximo programa",\n'
         '  "m_1c04f36fd97913": "canal",\n'
-        '  "m_102aeb8b8c8fa8": "Agora, {now}. Depois, {next}.",\n'
         '  "m_09d62625cce4cf": "Dê um nome de até 80 letras para a voz.",\n'
         '  "m_0db82cb2e40606": "Escreva exatamente o que é dito na gravação.",\n'
         '  "m_0b6c95b8fc7150": "Não foi possível ler o som deste arquivo.",\n'
@@ -346,6 +350,9 @@ EDITS = [
         '  "m_1e308d142433f0": "A lista de pronúncias está grande demais.",\n'
         '  "m_168119ff9d6e1c": "Escolha uma voz.",\n'
         '  "m_07423440384944": "Escreva o que o narrador diz.",\n'
+        '  "m_0117fe7a6b5248": "A seguir, {next}. Depois, {later}.",\n'
+        '  "m_145de312ec7ea2": "Em reprodução é o programa que estava no ar antes desta cena; o próximo começa depois dela; o depois do próximo vem em seguida. Se um nome faltar ou se repetir, a frase dele fica de fora.",\n'
+        '  "m_08aed33b262bfb": "Duração da cena em segundos",\n'
         '  "m_1167fc5c212d78": "Programa atual: trecho",\n'
         '  "m_0449bd639eb306": "Próximo programa: trecho",\n'
         '  "m_08952c8de9b7f8": "Depois do próximo: trecho",\n'
@@ -382,7 +389,6 @@ EDITS = [
         '  "m_0370ec5492018a": "Remover narração",\n'
         '  "m_08d54ff1f516b6": "Som do vídeo",\n'
         '  "m_017d4030e0d64f": "O que o narrador diz",\n'
-        '  "m_1df20986048737": "Programa atual é o que começa depois desta tela; próximo programa é o que vem em seguida. Se um nome faltar ou se repetir, a frase dele não é falada.",\n'
         '  "m_09cc0458faf589": "Voz",\n'
         '  "m_15d0cb4a55fcc7": "Escolha uma voz",\n'
         '  "m_1107e0268e7b15": "Começa em (segundos)",\n'
@@ -1430,6 +1436,34 @@ export function clipArtwork(l: Layer, bindings: SceneBindings): Layer {
 '''),
     # The timeline lists the layers in the same order as the list of layers.
     (TIMELINE, '    layers.map((layer) => {\n      const l = layer as Timed,\n', '    [...layers].reverse().map((layer) => {\n      const l = layer as Timed,\n'),
+    # Uma cena dura de 4 a 30 segundos, de 1 em 1.
+    (SCENE, '\tmaxDuration := 30.0\n\tif strings.HasPrefix(d.Moment, "plugin:") {\n\t\tmaxDuration = 600\n\t}\n', '\tmaxDuration, step := 30.0, 1.0\n\tif strings.HasPrefix(d.Moment, "plugin:") {\n\t\tmaxDuration, step = 600, 4\n\t}\n'),
+    (SCENE, 'math.Mod(d.Duration, 4) != 0', 'math.Mod(d.Duration, step) != 0'),
+    (SCENE, 'duration must be a multiple of 4 within the moment limit', 'duration must be in whole seconds (multiples of 4 for a plugin) within the moment limit'),
+    (VALIDATION, 'math.Mod(seconds, 4) == 0', 'math.Mod(seconds, 1) == 0'),
+    (VALIDATION, 'duration must be a multiple of 4 between 4 and 30 seconds', 'duration must be a whole number of seconds from 4 to 30'),
+    (REPAIR, '\tsnapped := math.Round(d/4) * 4\n\treturn max(4, min(28, snapped))\n', '\treturn max(4, min(30, math.Round(d)))\n'),
+    (GUIDE, 'Role durations are multiples of 4 between 4 and 28 seconds;', 'Role durations are whole seconds between 4 and 30;'),
+    (PODS, 'ok && d > 0 && d%segmentDuration == 0 {', 'ok && d > 0 {'),
+    (START, 'if !ok || clip.Duration <= 0 || clip.Duration%segmentDuration != 0 {', 'if !ok || clip.Duration <= 0 {'),
+    (RULES, 'seconds >= 4 && seconds <= 30 && seconds % 4 === 0;', 'seconds >= 4 && seconds <= 30 && Number.isInteger(seconds);'),
+    (STUDIO, 'a multiple of 4 from 4 to 30.', 'whole, from 4 to 30.'),
+    (MOCK, 'sc.document.duration % 4 === 0 &&', 'Number.isInteger(sc.document.duration) &&'),
+    (MOCK, 'Scene duration must be a multiple of four seconds and use', 'Scene duration must be in whole seconds and use'),
+    (INSPECTOR, 'duration(Math.max(4, p.scene.document.duration - 4))', 'duration(p.scene.document.duration - 1)'),
+    (INSPECTOR, 'duration(Math.min(28, p.scene.document.duration + 4))', 'duration(p.scene.document.duration + 1)'),
+    (INSPECTOR, 'disabled={p.scene.document.duration >= 28}', 'disabled={p.scene.document.duration >= 30}'),
+    (INSPECTOR, '              <span className="tabular-nums">\n                {t("{seconds}s", { seconds: p.scene.document.duration })}\n              </span>\n', '              <NumberInput\n                className="h-7 w-14 px-1 text-center text-xs"\n                aria-label={t("Scene duration in seconds")}\n                min={4}\n                max={30}\n                step={1}\n                value={p.scene.document.duration}\n                onChange={duration}\n              />\n'),
+    (STRIP, 'duration(role, Math.max(4, roleDuration(p.style, role) - 4))', 'duration(role, roleDuration(p.style, role) - 1)'),
+    (STRIP, 'duration(role, Math.min(28, roleDuration(p.style, role) + 4))', 'duration(role, roleDuration(p.style, role) + 1)'),
+    (STRIP, 'disabled={roleDuration(p.style, role) >= 28}', 'disabled={roleDuration(p.style, role) >= 30}'),
+    # Os testes oficiais têm a regra antiga escrita neles.
+    (CORPUS, '    { "seconds": 30, "valid": false },\n    { "seconds": 32, "valid": false }\n  ],\n  "posters"', '    { "seconds": 10, "valid": true },\n    { "seconds": 30, "valid": true },\n    { "seconds": 31, "valid": false }\n  ],\n  "posters"'),
+    (LIMITS, '`"duration":6`', '`"duration":6.5`'),
+    (DRAFTS, 'repaired.Scenes[0].Document.Duration != 8 ||', 'repaired.Scenes[0].Document.Duration != 6 ||'),
+    (DRAFTS, 'expected snapped duration 8 and', 'expected duration 6 and'),
+    (DRAFTS, 'repaired.Scenes[1].Document.Duration != 28 ||', 'repaired.Scenes[1].Document.Duration != 30 ||'),
+    (DRAFTS, 'expected lowerthird clamped to 28s', 'expected lowerthird clamped to 30s'),
 ]
 COPIES = [
     ("onair/background_sound.go", "internal/onair/background_sound.go"),
@@ -1446,6 +1480,8 @@ COPIES = [
     ("web/NarrationPanel.tsx", "web/src/pages/livetv/onair/editor/NarrationPanel.tsx"),
     ("web/NarratorVoices.tsx", "web/src/pages/livetv/library/NarratorVoices.tsx"),
     ("livetv/stremio_narration_test.go", "internal/livetv/stremio_narration_test.go"),
+    ("livetv/stremio_scene_length_test.go", "internal/livetv/stremio_scene_length_test.go"),
+    ("web/scene-length.test.tsx", "web/src/pages/livetv/onair/scene-length.test.tsx"),
     ("onair/overlay_video.go", "internal/onair/overlay_video.go"),
     ("onair/overlay_video_test.go", "internal/onair/overlay_video_test.go"),
     ("livetv/animated_overlay.go", "internal/livetv/animated_overlay.go"),

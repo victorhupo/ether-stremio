@@ -3,7 +3,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Inspector } from "./editor/Inspector";
 import { NarrationPanel } from "./editor/NarrationPanel";
-import { readPhrase, showPhrase, type Speech } from "./narrator";
+import type { Speech } from "./narrator";
 import type { Style, StyleScene } from "./studio-model";
 import { NarratorVoices } from "../library/NarratorVoices";
 
@@ -17,7 +17,12 @@ const scene = {
   document: { v: 1, moment: "upnext", duration: 8, poster: 1, layers: [] },
   sounds: [],
 } as unknown as StyleScene;
-const slots = { "next.title": "Grachi", "later.title": "Kim Possible", "channel.name": "Disney" };
+const slots = {
+  "now.title": "Lizzie",
+  "next.title": "Grachi",
+  "later.title": "Kim Possible",
+  "channel.name": "Disney",
+};
 
 let calls: { path: string; method: string; body?: Record<string, unknown> }[] = [];
 let state = "ready";
@@ -76,11 +81,20 @@ function Editor({ start, onChange }: { start: StyleScene; onChange?(s: StyleScen
   );
 }
 
-it("writes the names with words, and saves them as tokens", () => {
-  const saved = "Now, {now}. Then, {next} on {channel}.";
-  const shown = showPhrase(saved);
-  expect(shown).toBe("Now, {current programme}. Then, {next programme} on {channel}.");
-  expect(readPhrase(shown)).toBe(saved);
+it("uses the same tags as a text layer, also for phrases saved before", async () => {
+  const onChange = vi.fn<(s: StyleScene) => void>();
+  const before = { ...narration(), text: "Now, {now}. Then, {next} on {channel}." };
+  render(<Editor start={{ ...scene, narration: before }} onChange={onChange} />);
+  await wait();
+  const phrase = screen.getByLabelText<HTMLTextAreaElement>("What the narrator says");
+  const same = "Now, {next.title}. Then, {later.title} on {channel.name}.";
+  expect(phrase.value).toBe(same);
+  phrase.setSelectionRange(0, 0);
+  for (const name of ["Now playing", "Next programme", "Later programme", "Channel name"])
+    fireEvent.click(screen.getByRole("button", { name }));
+  const saved = onChange.mock.lastCall![0].narration!.text;
+  for (const tag of ["{now.title}", "{next.title}", "{later.title}", "{channel.name}"])
+    expect(saved.split(tag).length).toBe(same.split(tag).length + 1);
 });
 
 it("is offered only on full-screen scenes", async () => {
@@ -110,18 +124,23 @@ it("adds a phrase, tests it with progress and plays it", async () => {
   await wait();
   fireEvent.click(screen.getByRole("button", { name: "Add narration" }));
   const added = onChange.mock.lastCall![0].narration!;
-  expect(added).toMatchObject({ text: "Now, {now}. Then, {next}.", voiceId: "v1", mood: "joy" });
+  expect(added).toMatchObject({
+    text: "Up next, {next.title}. Then, {later.title}.",
+    voiceId: "v1",
+    mood: "joy",
+  });
 
   fireEvent.change(screen.getByLabelText("Way of speaking"), { target: { value: "awe" } });
   fireEvent.click(screen.getByRole("button", { name: "Test narration" }));
   await wait();
   const asked = calls.find((c) => c.path === "/tests" && c.method === "POST")!;
   expect(asked.body).toMatchObject({
-    text: "Now, {now}. Then, {next}.",
+    text: "Up next, {next.title}. Then, {later.title}.",
     voiceId: "v1",
     mood: "awe",
-    now: "Grachi",
-    next: "Kim Possible",
+    now: "Lizzie",
+    next: "Grachi",
+    later: "Kim Possible",
     channel: "Disney",
   });
   expect(screen.getByRole("status")).toHaveTextContent("Waiting its turn");
@@ -188,7 +207,7 @@ it("shows the voices, the model's download and the pronunciations", async () => 
 
 function narration() {
   return {
-    ...{ text: "{now}", voiceId: "v1", mood: "joy", intensity: "normal" },
+    ...{ text: "{next.title}", voiceId: "v1", mood: "joy", intensity: "normal" },
     ...{ at: 0.5, duck: 0.3, seed: 42 },
   } as NonNullable<StyleScene["narration"]>;
 }

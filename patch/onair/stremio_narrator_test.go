@@ -24,21 +24,24 @@ import (
 )
 
 func TestStremioNarratorPhrases(t *testing.T) {
-	const both = "Agora, {now}. Depois, {next}."
-	for _, c := range []struct{ text, now, next, want string }{
-		{both, "Grachi", "As Visões da Raven", "Agora, Grachi. Depois, As Visões da Raven."},
-		{both, "Dr. Who", "Kim Possible", "Agora, Dr. Who. Depois, Kim Possible."},
+	const both = "A seguir, {next.title}. Depois, {later.title}."
+	for _, c := range []struct{ text, next, later, want string }{
+		{both, "Grachi", "As Visões da Raven", "A seguir, Grachi. Depois, As Visões da Raven."},
+		{both, "Dr. Who", "Kim Possible", "A seguir, Dr. Who. Depois, Kim Possible."},
 		// Two episodes in a row, and the end of the schedule.
-		{both, "Grachi", "Grachi", "Agora, Grachi."},
-		{both, "Grachi", "", "Agora, Grachi."},
+		{both, "Grachi", "Grachi", "A seguir, Grachi."},
+		{both, "Grachi", "", "A seguir, Grachi."},
 		{both, "", "", ""},
-		{"Agora {now}, depois {next}", "Grachi", "Grachi", "Agora Grachi, depois Grachi"},
-		{"A seguir, {next}.", "Grachi", "Grachi", "A seguir, Grachi."},
-		{"Você está no {channel}!\nA seguir, {now}…  Fique aí!", "Grachi", "", "Você está no Meu Canal! A seguir, Grachi… Fique aí!"},
+		{"Agora {next.title}, depois {later.title}", "Grachi", "Grachi", "Agora Grachi, depois Grachi"},
+		{"Mais tarde, {later.title}.", "Grachi", "Grachi", "Mais tarde, Grachi."},
+		{"Você viu {now.title}. A seguir, {next.title}.", "Grachi", "", "Você viu Lizzie. A seguir, Grachi."},
+		// Saved with the first names the narrator had.
+		{"Agora, {now}. Depois, {next}.", "Grachi", "Raven", "Agora, Grachi. Depois, Raven."},
+		{"Você está no {channel}!\nA seguir, {next.title}…  Fique aí!", "Grachi", "", "Você está no Meu Canal! A seguir, Grachi… Fique aí!"},
 	} {
 		n := SceneNarration{Text: c.text}
-		if got := n.phrase(c.now, c.next, "Meu Canal"); got != c.want {
-			t.Errorf("%q with %q and %q: %q, want %q", c.text, c.now, c.next, got, c.want)
+		if got := n.phrase(narrationNames{"Lizzie", c.next, c.later}, "Meu Canal"); got != c.want {
+			t.Errorf("%q with %q and %q: %q, want %q", c.text, c.next, c.later, got, c.want)
 		}
 	}
 	list := []Pronunciation{{"Kim", "Quim"}, {"Kim Possible", "Quim Póssibou"}, {"É", "eh"}}
@@ -213,8 +216,8 @@ func TestStremioNarratorSpeaksOnAir(t *testing.T) {
 	}
 
 	// The test button, with its progress.
-	narration := SceneNarration{Text: "Agora, {now}. Depois, {next}.", VoiceID: voice.ID, Mood: "joy", Intensity: "normal", At: 1, Duck: .3, Seed: 42}
-	ask, _ := json.Marshal(map[string]any{"text": narration.Text, "voiceId": voice.ID, "mood": "joy", "intensity": "normal", "seed": 42, "now": "Grachi", "next": "Kim Possible"})
+	narration := SceneNarration{Text: "Agora, {next.title}. Depois, {later.title}.", VoiceID: voice.ID, Mood: "joy", Intensity: "normal", At: 1, Duck: .3, Seed: 42}
+	ask, _ := json.Marshal(map[string]any{"text": narration.Text, "voiceId": voice.ID, "mood": "joy", "intensity": "normal", "seed": 42, "now": "Lizzie", "next": "Grachi", "later": "Kim Possible"})
 	code, b = call(t, h, "POST", "/narrator/tests", "application/json", ask)
 	var test speech
 	if code != http.StatusOK || json.Unmarshal(b, &test) != nil || test.Text != "Agora, Grachi. Depois, Kim Possible." {
@@ -254,7 +257,7 @@ func TestStremioNarratorSpeaksOnAir(t *testing.T) {
 	if !s.Narrated(request) {
 		t.Fatal("the scene has no voice")
 	}
-	BindNarration(request, "Grachi", "Raven")
+	BindNarration(request, "Lizzie", "Grachi", "Raven")
 	open := func() *MomentStream {
 		t.Helper()
 		m, _, err := s.OpenMoment(t.Context(), request, 320, 180, 30, 1, false, nil)

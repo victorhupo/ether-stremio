@@ -24,7 +24,7 @@ export const MAX_PHRASE = 300;
 
 /** A phrase a cloned voice says while a full-screen scene is on. */
 export type SceneNarration = {
-  /** May have {now}, {next} and {channel}, filled for each airing. */
+  /** May have the tags in phraseTags, filled for each airing. */
   text: string;
   voiceId: string;
   mood: Mood;
@@ -55,7 +55,7 @@ export type NarratorOverview = {
 export type SpeechRequest = Pick<
   SceneNarration,
   "text" | "voiceId" | "mood" | "intensity" | "seed"
-> & { now: string; next: string; channel: string };
+> & { now: string; next: string; later: string; channel: string };
 export type Speech = {
   id: string;
   text: string;
@@ -116,19 +116,22 @@ export const moodName = (mood: Mood) =>
 export const intensityName = (intensity: Intensity) =>
   ({ light: t("Subtle"), normal: t("Normal"), strong: t("Strong") })[intensity];
 
-/** What the owner sees in place of each token saved in the phrase. */
-export const phraseTokens = (): [string, string][] => [
-  ["{now}", `{${t("current programme")}}`],
-  ["{next}", `{${t("next programme")}}`],
-  ["{channel}", `{${t("channel")}}`],
+/** The names a phrase may have: the same tags, and the same words, as a text layer. */
+export const phraseTags = (): [string, string][] => [
+  ["{now.title}", t("Now playing")],
+  ["{next.title}", t("Next programme")],
+  ["{later.title}", t("Later programme")],
+  ["{channel.name}", t("Channel name")],
 ];
-export const showPhrase = (text: string) =>
-  phraseTokens().reduce((out, [token, shown]) => out.replaceAll(token, shown), text);
-export const readPhrase = (shown: string) =>
-  phraseTokens().reduce((out, [token, name]) => out.replaceAll(name, token), shown);
+/** Phrases saved with the narrator's first tags, where {now} was what starts after the scene. */
+export const standardTags = (text: string) =>
+  text
+    .replaceAll("{now}", "{next.title}")
+    .replaceAll("{next}", "{later.title}")
+    .replaceAll("{channel}", "{channel.name}");
 
 export const newNarration = (voiceId: string): SceneNarration => ({
-  text: t("Now, {now}. Then, {next}.", { now: "{now}", next: "{next}" }),
+  text: t("Up next, {next}. Then, {later}.", { next: "{next.title}", later: "{later.title}" }),
   voiceId,
   mood: "joy",
   intensity: "normal",

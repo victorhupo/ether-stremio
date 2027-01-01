@@ -14,9 +14,8 @@ import {
   narrator,
   narratorError,
   newNarration,
-  phraseTokens,
-  readPhrase,
-  showPhrase,
+  phraseTags,
+  standardTags,
   type Intensity,
   type Mood,
   type NarratorOverview,
@@ -26,11 +25,11 @@ import { SpeechTest } from "../SpeechTest";
 import type { StyleScene } from "../studio-model";
 
 /** The names the editor shows on this scene, to test the phrase with. */
-function sampleNames(role: string, slots: Record<string, string>) {
-  const now = (role === "back" && slots["now.title"]) || slots["next.title"] || "";
+function sampleNames(slots: Record<string, string>) {
   return {
-    now: now || slots["now.title"] || t("Current programme"),
-    next: slots["later.title"] || t("Next programme"),
+    now: slots["now.title"] || t("Current programme"),
+    next: slots["next.title"] || t("Next programme"),
+    later: slots["later.title"] || t("Later programme"),
     channel: slots["channel.name"] || t("Channel"),
   };
 }
@@ -140,10 +139,10 @@ export function NarrationPanel({
     );
   const patch = (change: Partial<SceneNarration>) =>
     onChange({ ...scene, narration: { ...narration, ...change } });
-  const shown = showPhrase(narration.text);
-  const insert = (name: string) => {
-    const at = phrase.current?.selectionStart ?? shown.length;
-    patch({ text: readPhrase(shown.slice(0, at) + name + shown.slice(at)).slice(0, MAX_PHRASE) });
+  const text = standardTags(narration.text);
+  const insert = (tag: string) => {
+    const at = phrase.current?.selectionStart ?? text.length;
+    patch({ text: (text.slice(0, at) + tag + text.slice(at)).slice(0, MAX_PHRASE) });
   };
   const loops = scene.role === "offair";
   return (
@@ -154,19 +153,19 @@ export function NarrationPanel({
           rows={3}
           className="w-full text-xs"
           aria-label={t("What the narrator says")}
-          value={shown}
-          onChange={(e) => patch({ text: readPhrase(e.target.value).slice(0, MAX_PHRASE) })}
+          value={text}
+          onChange={(e) => patch({ text: e.target.value.slice(0, MAX_PHRASE) })}
         />
         <div className="flex flex-wrap items-center gap-1">
-          {phraseTokens().map(([token, name]) => (
-            <Button key={token} size="sm" variant="outline" onClick={() => insert(name)}>
-              {name.slice(1, -1)}
+          {phraseTags().map(([tag, name]) => (
+            <Button key={tag} size="sm" variant="outline" title={tag} onClick={() => insert(tag)}>
+              {name}
             </Button>
           ))}
         </div>
         <p className="text-[11px] text-fg-muted">
           {t(
-            "The current programme is the one that starts after this scene; the next one comes after it. If a name is missing or repeated, its sentence is left out.",
+            "Now playing is the programme before this scene, the next one starts after it, and the later one comes after that. If a name is missing or repeated, its sentence is left out.",
           )}
         </p>
       </div>
@@ -221,12 +220,12 @@ export function NarrationPanel({
       ) : null}
       <SpeechTest
         request={{
-          text: narration.text,
+          text,
           voiceId: voices.some((v) => v.id === narration.voiceId) ? narration.voiceId : "",
           mood: narration.mood,
           intensity: narration.intensity,
           seed: narration.seed,
-          ...sampleNames(scene.role, slots),
+          ...sampleNames(slots),
         }}
         room={loops ? undefined : duration}
       />

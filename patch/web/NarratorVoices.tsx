@@ -267,6 +267,7 @@ function VoiceCard({ voice, onChanged }: { voice: NarratorVoice; onChanged(): Pr
           seed: 42,
           now: "",
           next: "",
+          later: "",
           channel: "",
         }}
       />

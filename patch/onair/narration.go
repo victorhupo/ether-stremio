@@ -16,8 +16,8 @@ import (
 // on. The names in it are filled for each airing, so the voice is made minutes
 // ahead and mixed in on air; it is never part of the scene's saved movie.
 type SceneNarration struct {
-	// Text may have {now}, {next} and {channel}: the programme that starts
-	// after the scene, the one after that, and the channel.
+	// Text may have the same names as a text layer: {now.title}, {next.title},
+	// {later.title} and {channel.name}.
 	Text      string  `json:"text"`
 	VoiceID   string  `json:"voiceId"`
 	Mood      string  `json:"mood"`      // one of narrationMoods
@@ -30,6 +30,7 @@ type SceneNarration struct {
 const (
 	narrationNow     = "narration.now"
 	narrationNext    = "narration.next"
+	narrationLater   = "narration.later"
 	maxNarrationText = 300
 	maxNarrationSeed = 1 << 30
 )
@@ -91,14 +92,32 @@ func unnarrated(sc StyleScene) StyleScene {
 }
 
 // narrationName tells the names bound only for the voice, which no scene draws.
-func narrationName(key string) bool { return key == narrationNow || key == narrationNext }
+func narrationName(key string) bool {
+	return key == narrationNow || key == narrationNext || key == narrationLater
+}
+
+// narrationNames are the programmes around a scene: the one before it, the one
+// that starts after it and the one after that.
+type narrationNames struct {
+	Now   string `json:"now"`
+	Next  string `json:"next"`
+	Later string `json:"later"`
+}
+
+// standardNames reads phrases saved with the first names the narrator had,
+// where {now} was the programme that starts after the scene.
+var standardNames = strings.NewReplacer("{now}", "{next.title}", "{next}", "{later.title}", "{channel}", "{channel.name}")
 
 // phrase fills the names in. A sentence whose name is not known is left out,
-// and so is "then, X" when X is what starts now.
-func (n *SceneNarration) phrase(now, next, channel string) string {
-	names := map[string]string{"{now}": strings.TrimSpace(now), "{next}": strings.TrimSpace(next), "{channel}": strings.TrimSpace(channel)}
+// and so is "then, X" when X is what comes next.
+func (n *SceneNarration) phrase(around narrationNames, channel string) string {
+	const next, later = "{next.title}", "{later.title}"
+	names := map[string]string{"{now.title}": around.Now, next: around.Next, later: around.Later, "{channel.name}": channel}
+	for token, name := range names {
+		names[token] = strings.TrimSpace(name)
+	}
 	var kept []string
-	for _, sentence := range sentences(n.Text) {
+	for _, sentence := range sentences(standardNames.Replace(n.Text)) {
 		known := true
 		for token, name := range names {
 			known = known && (name != "" || !strings.Contains(sentence, token))
@@ -107,10 +126,10 @@ func (n *SceneNarration) phrase(now, next, channel string) string {
 			kept = append(kept, sentence)
 		}
 	}
-	if names["{now}"] == names["{next}"] {
+	if names[next] == names[later] {
 		var once []string
 		for _, sentence := range kept {
-			if !strings.Contains(sentence, "{next}") || strings.Contains(sentence, "{now}") {
+			if !strings.Contains(sentence, later) || strings.Contains(sentence, next) {
 				once = append(once, sentence)
 			}
 		}
@@ -118,7 +137,11 @@ func (n *SceneNarration) phrase(now, next, channel string) string {
 			kept = once
 		}
 	}
-	return strings.NewReplacer("{now}", names["{now}"], "{next}", names["{next}"], "{channel}", names["{channel}"]).Replace(strings.Join(kept, " "))
+	var filled []string
+	for token, name := range names {
+		filled = append(filled, token, name)
+	}
+	return strings.NewReplacer(filled...).Replace(strings.Join(kept, " "))
 }
 
 // sentences splits at . ! ? and … followed by a space, and at line breaks.
@@ -188,8 +211,8 @@ func (s *Service) Narrated(r core.ClipRequest) bool {
 }
 
 // BindNarration gives r the names its phrase may say.
-func BindNarration(r core.ClipRequest, now, next string) {
-	r.Bind[narrationNow], r.Bind[narrationNext] = now, next
+func BindNarration(r core.ClipRequest, now, next, later string) {
+	r.Bind[narrationNow], r.Bind[narrationNext], r.Bind[narrationLater] = now, next, later
 }
 
 func (s *Service) speechFor(r core.ClipRequest) (speech, SceneNarration, float64, bool) {
@@ -197,7 +220,7 @@ func (s *Service) speechFor(r core.ClipRequest) (speech, SceneNarration, float64
 	if !ok {
 		return speech{}, n, 0, false
 	}
-	text := n.phrase(r.Bind[narrationNow], r.Bind[narrationNext], r.Bind["channel.name"])
+	text := n.phrase(narrationNames{r.Bind[narrationNow], r.Bind[narrationNext], r.Bind[narrationLater]}, r.Bind["channel.name"])
 	sp, err := s.narrator.speech(text, n)
 	if err != nil {
 		return speech{}, n, 0, false
