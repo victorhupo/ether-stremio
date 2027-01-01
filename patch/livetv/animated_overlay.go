@@ -55,6 +55,7 @@ type animatedOverlay struct {
 	still      bool // there is nothing to animate, or it did not work
 	showing    bool
 	animated   bool // this showing uses the pictures
+	moved      bool // the last showing used them
 	head, tail bool // the first and last pictures are visible, so they fade
 }
 
@@ -160,6 +161,7 @@ func (m *animatedOverlay) at(age, next time.Duration) (*videoOverlay, byte, bool
 	}
 	if !m.showing {
 		m.showing, m.animated = true, len(m.reel.pictures) > 0
+		m.moved = m.animated
 	}
 	if !m.animated || len(m.reel.pictures) == 0 {
 		return nil, 0, m.animated

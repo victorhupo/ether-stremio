@@ -1017,6 +1017,9 @@ function loadCustomFont(id: string): Promise<void> {
     (SCENES, '\t}{j.Bind.Bindings, cacheReq}, map[string]string(nil), encode.Profile)\n', '\t}{j.Bind.Bindings, cacheReq}, art, encode.Profile)\n'),
     (SCENES, '\t\tvar release func(error)\n', '\t\tif j.keyed() && background != nil {\n\t\t\tdrawn, stop := keyedFrames(ctx, s.o.FFmpeg(), j, *background, opts.Width, opts.Height)\n\t\t\tdefer stop()\n\t\t\tframes, opts.Background = drawn, nil\n\t\t}\n\t\tvar release func(error)\n'),
     (INSPECTOR, '              .map(number)}\n          </div>\n', '              .map(number)}\n          </div>\n          {block && (\n            <label className="flex items-center justify-between gap-2 text-xs">\n              {t("Break lines")}\n              <Switch\n                checked={wraps}\n                onChange={(e) => patch({ maxLines: e.target.checked ? 3 : undefined })}\n              />\n            </label>\n          )}\n'),
+    # The corner logo leaves while the lower third is on screen.
+    (OVERLAY, '\to.bug.blend(video, f, bugFade)\n', ''),
+    (OVERLAY, '\tif !o.motion.blend(video, f, lowerAge, next) {\n', '\to.bug.blend(video, f, min(bugFade, o.logoFade(lowerAge, next)))\n\tif !o.motion.blend(video, f, lowerAge, next) {\n'),
     # Menus of the design area stay inside the window.
     (DESIGN, "  Input,\n  Popover,\n  confirmDialog,\n", "  Input,\n  confirmDialog,\n"),
     (DESIGN, 'import { SubtabNav } from "../../../components/layout";\n', 'import { SubtabNav } from "../../../components/layout";\nimport { Popover } from "../../../components/FitPopover";\n'),
@@ -1041,6 +1044,8 @@ COPIES = [
     ("livetv/animated_overlay.go", "internal/livetv/animated_overlay.go"),
     ("livetv/overlay_mix.go", "internal/livetv/overlay_mix.go"),
     ("livetv/stremio_overlay_mix_test.go", "internal/livetv/stremio_overlay_mix_test.go"),
+    ("livetv/logo_yields.go", "internal/livetv/logo_yields.go"),
+    ("livetv/stremio_logo_yields_test.go", "internal/livetv/stremio_logo_yields_test.go"),
     ("livetv/later.go", "internal/livetv/later.go"),
     ("onair/overlay_mixer.go", "internal/onair/overlay_mixer.go"),
     ("onair/stremio_overlay_mixer_test.go", "internal/onair/stremio_overlay_mixer_test.go"),
