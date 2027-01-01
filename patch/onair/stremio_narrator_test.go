@@ -8,7 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"math"
-	"mime/multipart"
+	mimeparts "mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -184,7 +184,7 @@ func TestStremioNarratorSpeaksOnAir(t *testing.T) {
 
 	upload := func(samples int) (int, []byte) {
 		var b bytes.Buffer
-		form := multipart.NewWriter(&b)
+		form := mimeparts.NewWriter(&b)
 		_ = form.WriteField("name", " Minha  voz ")
 		_ = form.WriteField("transcript", "Uma frase gravada.")
 		file, _ := form.CreateFormFile("file", "voz.wav")

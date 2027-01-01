@@ -50,7 +50,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const wait = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
+// The timers are fake, but reading an answer's body takes real time.
+const realTimeout = globalThis.setTimeout;
+const wait = (ms = 0) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+    await new Promise((done) => realTimeout(done, 30));
+  });
 
 function Editor({ start, onChange }: { start: StyleScene; onChange?(s: StyleScene): void }) {
   const [value, setValue] = useState(start);
