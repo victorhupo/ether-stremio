@@ -7,6 +7,10 @@ import {
   type Scene,
   type SceneBindings,
 } from "./scene-renderer";
+import type { SceneVideo } from "./studio-model";
+
+/** Whether the channel plays the video's sound too. */
+export const airsSound = (video?: SceneVideo) => video?.mode === "replace" || !!video?.sound;
 
 /** Stands for the programme behind a scene that is drawn over it. */
 export const programmeBackdrop: CSSProperties = {

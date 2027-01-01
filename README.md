@@ -77,6 +77,8 @@ Uma imagem entra inteira no editor, com as proporções dela, e as alças aument
 
 Uma cena "Logo de canto" com imagem ou texto próprio vai ao ar como foi desenhada, parada. O Ether original a troca pela logo do estilo ou pelo nome do canal. Um endereço em "URL do logotipo" do canal também vale para a logo de canto.
 
+No Ether original, o vídeo de fundo de uma cena sai sempre mudo. Aqui ele ganha a opção "Som do vídeo", desligada por padrão. Um vídeo em "Substituir cena" continua sempre com som, e o da tarja inferior, sempre mudo.
+
 ## Narrador
 
 Uma voz clonada anuncia os programas nas cenas de tela cheia ("Agora, {programa atual}. Depois, {próximo programa}."). A voz é criada em **Live TV → Biblioteca → Narrador**, com uma gravação curta e o texto dela; a frase, o modo de fala e o botão de testar, com a porcentagem, ficam nas configurações da cena, no painel direito da aba Design (sem nenhuma camada selecionada). Cada frase é gerada minutos antes de ir ao ar, só para canais que alguém está assistindo. Se não ficar pronta a tempo, a cena passa sem voz.

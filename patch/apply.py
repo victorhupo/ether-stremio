@@ -297,8 +297,7 @@ EDITS = [
                 src={videoUrl}
                 fit={p.sceneVideo?.fit ?? "cover"}
                 keyGreen={p.overProgramme && p.sceneVideo?.keyGreen}
-                // On air only a video that replaces its scene is heard.
-                muted={p.muted || p.overProgramme || p.sceneVideo?.mode !== "replace"}
+                muted={p.muted || p.overProgramme || !airsSound(p.sceneVideo)}
                 className={p.sceneVideo?.mode === "replace" ? "z-10" : ""}
                 label={t("Scene video")}
               />
@@ -365,6 +364,7 @@ EDITS = [
         '  "m_07e00d0bb95d13": "Crie uma voz primeiro: Biblioteca, Narrador.",\n'
         '  "m_063db69c225753": "Narração",\n'
         '  "m_0370ec5492018a": "Remover narração",\n'
+        '  "m_08d54ff1f516b6": "Som do vídeo",\n'
         '  "m_017d4030e0d64f": "O que o narrador diz",\n'
         '  "m_1df20986048737": "Programa atual é o que começa depois desta tela; próximo programa é o que vem em seguida. Se um nome faltar ou se repetir, a frase dele não é falada.",\n'
         '  "m_09cc0458faf589": "Voz",\n'
@@ -449,8 +449,7 @@ EDITS = [
           src={videoSource}
           fit={shown.video.fit}
           keyGreen={!!overlay && shown.video.keyGreen}
-          // On air only a video that replaces its scene is heard.
-          muted={muted || !!overlay || shown.video.mode !== "replace"}
+          muted={muted || !!overlay || !airsSound(shown.video)}
         />
       ) : null}
       {shown.video?.mode !== "replace" ? (
@@ -1082,10 +1081,10 @@ function loadCustomFont(id: string): Promise<void> {
     (CANVAS, '  video?: React.ReactNode;\n', '  video?: React.ReactNode;\n  /** What to draw over the video, when part of the document is behind it. */\n  picture?: Scene;\n'),
     (CANVAS, '    if (ctx) renderDocument(ctx, p.document, p.bindings, p.time);\n  }, [p.document, p.bindings, p.time]);\n', '    if (ctx) renderDocument(ctx, p.picture ?? p.document, p.bindings, p.time);\n  }, [p.picture, p.document, p.bindings, p.time]);\n'),
     (STAGE, 'import { useEffect, useRef, useState } from "react";\n', 'import { useEffect, useMemo, useRef, useState } from "react";\n'),
-    (STAGE, 'import { programmeBackdrop, SceneVideoView } from "./SceneVideoView";\n', 'import { LayersBehindVideo, programmeBackdrop, SceneVideoView } from "./SceneVideoView";\nimport { sceneChroma, splitBehindVideo } from "./behind-video";\n'),
+    (STAGE, 'import { programmeBackdrop, SceneVideoView } from "./SceneVideoView";\n', 'import { LayersBehindVideo, airsSound, programmeBackdrop, SceneVideoView } from "./SceneVideoView";\nimport { sceneChroma, splitBehindVideo } from "./behind-video";\n'),
     (STAGE, '        videoUrl || p.overProgramme ? (\n', '        videoUrl || p.overProgramme || parts ? (\n'),
     (STAGE, '            {videoUrl ? (\n              <SceneVideoView\n', '            {parts ? (\n              <LayersBehindVideo\n                canvas={under}\n                scene={parts.behind}\n                bindings={bindings}\n                time={p.time}\n              />\n            ) : null}\n            {videoUrl ? (\n              <SceneVideoView\n'),
-    (SEQUENCE, 'import { SceneVideoView } from "../SceneVideoView";\n', 'import { LayersBehindVideo, SceneVideoView } from "../SceneVideoView";\nimport { sceneChroma, splitBehindVideo } from "../behind-video";\n'),
+    (SEQUENCE, 'import { SceneVideoView } from "../SceneVideoView";\n', 'import { LayersBehindVideo, airsSound, SceneVideoView } from "../SceneVideoView";\nimport { sceneChroma, splitBehindVideo } from "../behind-video";\n'),
     (SEQUENCE, 'import { StyleThumbnail } from "./RemixPanel";\n', 'import { styleBindings, StyleThumbnail } from "./RemixPanel";\n'),
     (SEQUENCE, '      {shown.video && videoSource ? (\n', '      {parts ? (\n        <LayersBehindVideo\n          canvas={under}\n          scene={parts.behind}\n          bindings={underBindings}\n          time={sceneTime}\n        />\n      ) : null}\n      {shown.video && videoSource ? (\n'),
     (SEQUENCE, '          scene={shown}\n', '          scene={parts ? { ...shown, document: parts.front } : shown}\n'),
@@ -1115,6 +1114,21 @@ function loadCustomFont(id: string): Promise<void> {
     (REPAIR, '\tif vm, ok := sm["video"].(map[string]any); ok {\n', '\trepairNarration(sm, role, dur)\n\n\tif vm, ok := sm["video"].(map[string]any); ok {\n'),
     (VALIDATION, '\t\tif len(sc.Sounds) > 4 {\n', '\t\tif err = validateNarration(sc, where, role.Duration); err != nil {\n\t\t\treturn err\n\t\t}\n\t\tif len(sc.Sounds) > 4 {\n'),
     (ROUTES, '\ts.StudioRoutes(r)\n', '\ts.StudioRoutes(r)\n\ts.narratorRoutes(r)\n'),
+    # The sound of the video behind a scene, when the scene asks for it.
+    (STYLES, '\tKeyGreen    bool ', '\tSound       bool    `json:"sound,omitempty"`       // heard behind the scene too\n\tKeyGreen    bool '),
+    (SCENES, '\t\tbackground = &encode.VideoInput{Path: path, Fit: v.Fit, Start: v.Start}\n', '\t\tbackground = &encode.VideoInput{Path: path, Fit: v.Fit, Start: v.Start}\n\t\tsounds = append(sounds, s.backgroundSound(ctx, j.Scene, path)...)\n'),
+    (MOMENTS, '\t\tbackground = &encode.VideoInput{Path: path, Fit: v.Fit, Start: v.Start}\n', '\t\tbackground = &encode.VideoInput{Path: path, Fit: v.Fit, Start: v.Start}\n\t\tsounds = append(sounds, s.backgroundSound(ctx, j.Scene, path)...)\n'),
+    (STUDIO, "  crossfade?: boolean;\n", "  crossfade?: boolean;\n  /** The video is heard behind the scene too; one that replaces it always is. */\n  sound?: boolean;\n"),
+    (PICKER, '          <ChromaKey role', '''          {video.mode === "background" && scene.role !== "lowerthird" && scene.role !== "bug" ? (
+            <label>
+              {t("Video sound")}
+              <Switch
+                checked={!!video.sound}
+                onChange={(e) => patch({ sound: e.target.checked || undefined })}
+              />
+            </label>
+          ) : null}
+          <ChromaKey role'''),
     (UPLOADS, '\tif path == "/api/onair/assets" {\n', '\tif path == "/api/onair/assets" || path == "/api/onair/narrator/voices" {\n'),
     (SAMPLES, '\to.Upcoming = func(ctx context.Context) []core.ClipRequest { return a.livetv.GraphicsRequests(ctx, "") }\n', '\to.Upcoming = func(ctx context.Context) []core.ClipRequest { return a.livetv.GraphicsRequests(ctx, "") }\n\to.Narrations = func(ctx context.Context) []core.ClipRequest { return a.livetv.NarrationRequests(ctx) }\n'),
     (ONAIR, 'func (s *Service) clipRequest(c Channel, p Programme, snapshots ...[]Programme) core.ClipRequest {\n', 'func (s *Service) cardRequest(c Channel, p Programme, snapshots ...[]Programme) core.ClipRequest {\n'),
@@ -1146,6 +1160,8 @@ function loadCustomFont(id: string): Promise<void> {
     ],
 ]
 COPIES = [
+    ("onair/background_sound.go", "internal/onair/background_sound.go"),
+    ("onair/stremio_background_sound_test.go", "internal/onair/stremio_background_sound_test.go"),
     ("admin/stremio_narrator_test.go", "internal/admin/stremio_narrator_test.go"),
     ("onair/narration.go", "internal/onair/narration.go"),
     ("onair/narrator.go", "internal/onair/narrator.go"),
