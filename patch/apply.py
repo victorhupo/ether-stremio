@@ -757,7 +757,7 @@ function loadCustomFont(id: string): Promise<void> {
     (ONAIR, "\t\t\tif p.Item.Slate != \"tonight\" {\n\t\t\t\tbreak\n\t\t\t}\n", "\t\t\tif p.Item.Slate != \"tonight\" {\n\t\t\t\tcontinue\n\t\t\t}\n"),
     (ONAIR, "\tlisted := 0\n", "\tlisted, following := 0, 0\n"),
     (SLOTS, '\t"brand.logo",\n\t"channel.name",\n\t"list[0].meta",\n', '\t"brand.logo",\n\t"channel.name",\n\t"later.logline",\n\t"later.meta",\n\t"later.time",\n\t"later.title",\n\t"list[0].meta",\n'),
-    (SLOTS, '\t\t"lineup.heading": true,\n', '\t\t"later.backdrop": true,\n\t\t"later.poster":   true,\n\t\t"lineup.heading": true,\n'),
+    (SLOTS, '\t\t"lineup.heading": true,\n', '\t\t"later.backdrop": true,\n\t\t"later.clip":     true,\n\t\t"later.poster":   true,\n\t\t"lineup.heading": true,\n\t\t"next.clip":      true,\n\t\t"now.backdrop":   true,\n\t\t"now.clip":       true,\n\t\t"now.poster":     true,\n'),
     (SPLIT, '\t\tstrings.HasPrefix(k, "list[") ||\n', '\t\tstrings.HasPrefix(k, "later.") ||\n\t\tstrings.HasPrefix(k, "list[") ||\n'),
     (SAMPLES, '"now": empty(), "next": empty(), ', '"now": empty(), "next": empty(), "later": empty(), '),
     (SAMPLES, '\t\t\tout["next"] = list[0]\n\t\t}\n', '\t\t\tout["next"] = list[0]\n\t\t}\n\t\tif len(list) > 2 {\n\t\t\tout["later"] = list[2]\n\t\t}\n'),
@@ -1334,6 +1334,12 @@ function loadCustomFont(id: string): Promise<void> {
       {["image", "art", "logo"].includes(layer.type) && (
 '''),
     (INSPECTOR, 'import { VideoPicker } from "./VideoPicker";\n', 'import { VideoLayerPanel } from "./VideoLayerPanel";\nimport { VideoPicker } from "./VideoPicker";\n'),
+    # A short clip of a programme as a layer, cut ahead of its scene.
+    (SCENES, '\tNarrations     func(context.Context) []core.ClipRequest // scenes', '\tProgrammeClips func(context.Context)\n\tNarrations     func(context.Context) []core.ClipRequest // scenes'),
+    (SCENES, '\t\t\tif s.narrator.configured() {\n\t\t\t\ts.wg.Add(1)\n', '\t\t\tif s.o.ProgrammeClips != nil && s.o.FFmpeg != nil {\n\t\t\t\ts.wg.Add(1)\n\t\t\t\tgo func(ctx context.Context) {\n\t\t\t\t\tdefer s.wg.Done()\n\t\t\t\t\ts.runClips(ctx, s.o.ProgrammeClips)\n\t\t\t\t}(s.ctx)\n\t\t\t}\n\t\t\tif s.narrator.configured() {\n\t\t\t\ts.wg.Add(1)\n'),
+    (SCENES, '\td = own\n\tif assetLoop(r.Moment) ', '\td = own\n\ts.placeClips(d.Layers, r)\n\tif assetLoop(r.Moment) '),
+    (ITEMS, 'type Service struct {\n', 'type Service struct {\n\tclipsRefused sync.Map // titles without a clip, and until when\n\n'),
+    (SAMPLES, '\to.Narrations = func(ctx context.Context) ', '\to.ProgrammeClips = func(ctx context.Context) { a.livetv.PrepareProgrammeClips(ctx) }\n\to.Narrations = func(ctx context.Context) '),
 ]
 COPIES = [
     ("onair/background_sound.go", "internal/onair/background_sound.go"),
@@ -1378,6 +1384,10 @@ COPIES = [
     ("raster/stremio_movie_test.go", "internal/onair/raster/stremio_movie_test.go"),
     ("onair/video_layers.go", "internal/onair/video_layers.go"),
     ("onair/stremio_video_layers_test.go", "internal/onair/stremio_video_layers_test.go"),
+    ("onair/programme_clip.go", "internal/onair/programme_clip.go"),
+    ("onair/stremio_programme_clip_test.go", "internal/onair/stremio_programme_clip_test.go"),
+    ("livetv/programme_clips.go", "internal/livetv/programme_clips.go"),
+    ("livetv/stremio_programme_clips_test.go", "internal/livetv/stremio_programme_clips_test.go"),
     ("scene/stremio_over_video_test.go", "internal/onair/scene/stremio_over_video_test.go"),
     ("web/scene-backdrop.ts", "web/src/pages/livetv/onair/scene-backdrop.ts"),
     ("web/scene-backdrop.test.ts", "web/src/pages/livetv/onair/scene-backdrop.test.ts"),

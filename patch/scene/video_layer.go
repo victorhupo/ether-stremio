@@ -9,6 +9,7 @@ type VideoFile struct {
 	KeyGreen    bool    `json:"keyGreen,omitempty"` // a colour of the video is transparent
 	KeyColor    string  `json:"keyColor,omitempty"`
 	KeyStrength int     `json:"keyStrength,omitempty"`
+	Reserve     string  `json:"reserve,omitempty"` // poster or backdrop: what a programme's clip gives way to first
 }
 
 // VideoLayer is a layer that shows a video, with the seconds of the scene that

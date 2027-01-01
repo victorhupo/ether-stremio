@@ -63,8 +63,11 @@ func validateVideoLayers(sc StyleScene, where string) error {
 			if sc.Role == "lowerthird" || sc.Role == "bug" {
 				return fmt.Errorf("%s: video layers work in full-screen scenes; here, use the scene's background video", where)
 			}
-			if src, ok := l.Src.(string); !ok || src == "" {
+			if src, ok := l.Src.(string); !ok || !assetDigest(src) && clipSlot(l) == "" {
 				return fmt.Errorf("%s, layer %q: choose a video", where, l.ID)
+			}
+			if v := l.Video; v != nil && v.Reserve != "" && v.Reserve != "poster" && v.Reserve != "backdrop" {
+				return fmt.Errorf("%s, layer %q: choose the poster or the backdrop for when there is no clip", where, l.ID)
 			}
 			if v := l.Video; v != nil && (v.Offset < 0 || math.IsNaN(v.Offset) || !layerKey(v).validKey()) {
 				return fmt.Errorf("%s, layer %q: check the video's start and the colour to remove", where, l.ID)
@@ -92,7 +95,9 @@ func repairVideoLayer(layer map[string]any) bool {
 		return true
 	}
 	src, _ := layer["src"].(string)
-	if src = strings.TrimSpace(src); !assetDigest(src) {
+	src = strings.TrimSpace(src)
+	clip := clipSource.MatchString(src)
+	if !clip && !assetDigest(src) {
 		return false
 	}
 	layer["src"] = src
@@ -109,6 +114,14 @@ func repairVideoLayer(layer map[string]any) bool {
 	}
 	clean["keyColor"], clean["keyStrength"] = video["keyColor"], video["keyStrength"]
 	repairKeyFields(clean)
+	if clip {
+		// A clip has no sound, and starts where it was cut.
+		delete(clean, "offset")
+		delete(clean, "sound")
+		if video["reserve"] == "backdrop" {
+			clean["reserve"] = "backdrop"
+		}
+	}
 	delete(layer, "video")
 	if len(clean) > 0 {
 		layer["video"] = clean
@@ -137,15 +150,7 @@ type movieLayer struct {
 func (s *Service) openMovies(ctx context.Context, j *renderJob) (*sceneMovies, error) {
 	m := &sceneMovies{ctx: ctx, ffmpeg: s.o.FFmpeg(), loop: assetLoop(j.Doc.Moment)}
 	for _, l := range scene.VideoLayers(j.Doc) {
-		digest, _ := scene.Eval(l.Src, j.Bind.Bindings, l.From).(string)
-		var kind string
-		if err := s.db.QueryRowContext(ctx, "SELECT kind FROM onair_assets WHERE digest=?", digest).Scan(&kind); err != nil {
-			return nil, fmt.Errorf("video of layer %q: %w", l.ID, err)
-		}
-		if kind != "video" {
-			return nil, assetProblem{copy: invalidAssetChoice}
-		}
-		path, err := s.assetPath(ctx, digest)
+		path, err := s.moviePath(ctx, scene.Eval(l.Src, j.Bind.Bindings, l.From))
 		if err != nil {
 			return nil, fmt.Errorf("video of layer %q: %w", l.ID, err)
 		}
@@ -158,6 +163,22 @@ func (s *Service) openMovies(ctx context.Context, j *renderJob) (*sceneMovies, e
 		m.layers = append(m.layers, layer)
 	}
 	return m, nil
+}
+
+// moviePath is the file of a layer's source: a Library video or a programme's clip.
+func (s *Service) moviePath(ctx context.Context, src scene.Value) (string, error) {
+	name, _ := src.(string)
+	if id, ok := strings.CutPrefix(name, clipPrefix); ok {
+		return s.clipPath(id)
+	}
+	var kind string
+	if err := s.db.QueryRowContext(ctx, "SELECT kind FROM onair_assets WHERE digest=?", name).Scan(&kind); err != nil {
+		return "", err
+	}
+	if kind != "video" {
+		return "", assetProblem{copy: invalidAssetChoice}
+	}
+	return s.assetPath(ctx, name)
 }
 
 func (m *sceneMovies) stop() {
