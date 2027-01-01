@@ -12,9 +12,11 @@ import (
 // narrationAhead is how early a phrase is asked for. One takes about a minute.
 const narrationAhead = time.Hour
 
-// clipRequest is the request for a graphic, with the names its narrator says.
+// clipRequest is the request for a graphic, with the clips it shows and the
+// names its narrator says.
 func (s *Service) clipRequest(c Channel, p Programme, snapshots ...[]Programme) core.ClipRequest {
 	r := s.cardRequest(c, p, snapshots...)
+	s.bindClips(r, c, p, snapshots...)
 	if !s.narrated(r) {
 		return r
 	}
@@ -58,35 +60,43 @@ func namesAfter(ps []Programme, end time.Time) (now, next string) {
 // NarrationRequests lists the scenes with a voice that each channel being
 // watched shows in the next hour, soonest first.
 func (s *Service) NarrationRequests(ctx context.Context) []core.ClipRequest {
+	var out []core.ClipRequest
+	s.scenesAhead(ctx, narrationAhead, func(c Channel, p Programme, snapshot []Programme) {
+		if r := s.clipRequest(c, p, snapshot); s.narrated(r) {
+			r.Boundary = p.Start
+			out = append(out, r)
+		}
+	})
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Boundary.Before(out[j].Boundary) })
+	return out
+}
+
+// scenesAhead visits the full-screen scenes that start soon on the channels
+// being watched.
+func (s *Service) scenesAhead(ctx context.Context, ahead time.Duration, visit func(c Channel, p Programme, snapshot []Programme)) {
 	active := s.activeWatchedChannels()
 	if len(active) == 0 {
-		return nil
+		return
 	}
 	cs, err := s.virtualChannels(ctx)
 	if err != nil {
-		return nil
+		return
 	}
 	now := s.o.Now()
-	var out []core.ClipRequest
 	for _, c := range cs {
 		if !c.Enabled || !active[c.ID] {
 			continue
 		}
 		c = s.graphicsChannel(c)
-		snapshot := s.withSeriesNames(ctx, Schedule(c, now, now.Add(narrationAhead+24*time.Hour)))
+		snapshot := s.withSeriesNames(ctx, Schedule(c, now, now.Add(ahead+24*time.Hour)))
 		for _, p := range snapshot {
-			if p.Start.After(now.Add(narrationAhead)) {
+			if p.Start.After(now.Add(ahead)) {
 				break
 			}
 			if !p.Start.After(now) || p.Item.ReelClipID != "" || (!interstitial(p.Item) && p.Item.Slate != offAirSlate) {
 				continue
 			}
-			if r := s.clipRequest(c, p, snapshot); s.narrated(r) {
-				r.Boundary = p.Start
-				out = append(out, r)
-			}
+			visit(c, p, snapshot)
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Boundary.Before(out[j].Boundary) })
-	return out
 }

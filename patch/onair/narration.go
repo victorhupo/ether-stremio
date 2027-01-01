@@ -142,17 +142,13 @@ func sentences(text string) []string {
 	return out
 }
 
-// narration picks the scene r will show, as planRaw does, and returns its
-// phrase settings and length. The length is 0 for a scene that repeats.
-func (s *Service) narration(r core.ClipRequest) (SceneNarration, float64, bool) {
-	if s == nil || !s.narrator.configured() || r.AssetDigest != "" || r.ReelClipID != "" || !narratedRole(r.Moment) {
-		return SceneNarration{}, 0, false
-	}
+// sceneFor picks the scene r will show, as planRaw does.
+func (s *Service) sceneFor(r core.ClipRequest) (StyleScene, bool) {
 	s.mu.Lock()
 	l, ok := s.looks[r.LookID]
 	s.mu.Unlock()
 	if !ok {
-		return SceneNarration{}, 0, false
+		return StyleScene{}, false
 	}
 	sc, ok := pickScene(l, r)
 	if !ok {
@@ -164,6 +160,16 @@ func (s *Service) narration(r core.ClipRequest) (SceneNarration, float64, bool) 
 			}
 		}
 	}
+	return sc, ok
+}
+
+// narration returns the phrase settings and the length of the scene r will
+// show. The length is 0 for a scene that repeats.
+func (s *Service) narration(r core.ClipRequest) (SceneNarration, float64, bool) {
+	if s == nil || !s.narrator.configured() || r.AssetDigest != "" || r.ReelClipID != "" || !narratedRole(r.Moment) {
+		return SceneNarration{}, 0, false
+	}
+	sc, ok := s.sceneFor(r)
 	if !ok || sc.Narration == nil || strings.TrimSpace(sc.Narration.Text) == "" {
 		return SceneNarration{}, 0, false
 	}
