@@ -31,6 +31,15 @@ TEXT = "internal/onair/raster/text.go"
 RASTER = "internal/onair/raster/raster.go"
 MOMENTS = "internal/onair/live_render.go"
 ENCODE = "internal/onair/encode/encode.go"
+TYPES = "internal/livetv/types.go"
+WEEK = "internal/livetv/schedule.go"
+ASSETS = "internal/onair/assets.go"
+REPLACE = "internal/onair/replace_assets.go"
+SHELF = "internal/onair/library.go"
+BLOCKS = "web/src/pages/livetv/model.ts"
+PROGRAMMING = "web/src/pages/livetv/ProgrammingEditor.tsx"
+AIRINGS = "web/src/pages/livetv/schedule-layout.ts"
+AIRCSS = "web/src/pages/livetv/schedule-timeline.css"
 SCENES = "internal/onair/service.go"
 SLOTS = "internal/onair/scene/slots.go"
 SPLIT = "internal/onair/scene/split.go"
@@ -355,6 +364,10 @@ EDITS = [
         '  "m_1e308d142433f0": "A lista de pronúncias está grande demais.",\n'
         '  "m_168119ff9d6e1c": "Escolha uma voz.",\n'
         '  "m_07423440384944": "Escreva o que o narrador diz.",\n'
+        '  "m_1bf08aa6e8e056": "Abertura do bloco",\n'
+        '  "m_0984c8b95c5934": "Envie antes um vídeo de até 30 segundos para a Biblioteca.",\n'
+        '  "m_1fe3bd8077a68e": "Toca com o som do vídeo quando o bloco começa. O primeiro episódio vem logo depois.",\n'
+        '  "m_0adedd2ed66c50": "Vídeo escolhido",\n'
         '  "m_05f7ec978ccd62": "Programa atual: narração",\n'
         '  "m_0450eaebb29d9a": "Próximo programa: narração",\n'
         '  "m_18bb304bcd62ed": "Depois do próximo: narração",\n'
@@ -1532,6 +1545,33 @@ export const unseen = (l: Layer, t: number) =>
     (ENCODE, "if n <= 0 || fps != 30 || n%120 != 0 || n > limit*30 {", "if n <= 0 || fps != 30 || n%30 != 0 || n > limit*30 {"),
     (ENCODE, 'return nil, fmt.Errorf("master requires 30 fps, 4-second multiples, within', 'return nil, fmt.Errorf("master requires 30 fps, whole seconds, within'),
     (MOMENTS, "masterFrames%120 == 0", "masterFrames%30 == 0"),
+    # Cada bloco pode ter uma abertura: um vídeo da Biblioteca que toca quando ele começa.
+    (TYPES, '\tWatched     string          `json:"watched,omitempty"`\n}\ntype ChannelLook struct {\n', '\tWatched     string          `json:"watched,omitempty"`\n\tOpening     *BlockOpening   `json:"opening,omitempty"`\n}\ntype ChannelLook struct {\n'),
+    (TYPES, '\tprogrammingPinned    bool\n', '\tprogrammingPinned    bool\n\tprogrammingOpening   Item\n'),
+    (WEEK, '\t\tprev := 0\n\t\tfor _, b := range blocks {\n', '\t\tprev, opened := 0, map[int]bool{}\n\t\tfor _, b := range blocks {\n'),
+    (WEEK, '\t\t\tbc.programmingPinned = b.pinned\n', '\t\t\tbc.programmingPinned = b.pinned\n\t\t\tbc.programmingOpening = c.blockOpening(b, opened)\n'),
+    (WEEK, '\tif len(seg.strips) > 0 || needsWalk(seg) || (c.Look', '\tanchor = c.openBlock(out, anchor, end, from, until)\n\tif len(seg.strips) > 0 || needsWalk(seg) || (c.Look'),
+    (WEEK, '\tgapItems := orFiller(seg.filler, seg.fallback)\n', '\tgapItems := orFiller(seg.filler, seg.fallback)\n\topened := c.openedBlock(anchor, alignStep, loc)\n'),
+    (WEEK, '\t\tif alignStep > 0 {\n\t\t\tstart := snapForward', '\t\tif alignStep > 0 && !cursor.Equal(opened.first) {\n\t\t\tstart := snapForward'),
+    (WEEK, '\t\tif finish.After(end) {\n\t\t\tif seg.fit == "pad"', '\t\tfinish = opened.finish(cursor, finish, end, seg.fit == "pad")\n\t\tif finish.After(end) {\n\t\t\tif seg.fit == "pad"'),
+    (ONAIR, '"welcome", "reel", "standby":\n', '"welcome", "reel", "standby", openingSlate:\n'),
+    (ONAIR, '\tif c.clipDuration != nil && (hasInsert || c.Look != nil) {\n', '\tif c.clipDuration != nil && (hasInsert || c.Look != nil || c.hasOpenings()) {\n'),
+    (ONAIR, '\tif c.clipDuration == nil || (c.Look == nil && !insert) {\n\t\treturn playback\n', '\tplayback = withoutOpenings(playback, c)\n\tif c.hasOpenings() && c.Look == nil && !insert {\n\t\treturn programmeSlice(playback, from, until)\n\t}\n\tif c.clipDuration == nil || (c.Look == nil && !insert) {\n\t\treturn playback\n'),
+    (ONAIR, 'func (s *Service) cardRequest(c Channel, p Programme, snapshots ...[]Programme) core.ClipRequest {\n', 'func (s *Service) cardRequest(c Channel, p Programme, snapshots ...[]Programme) core.ClipRequest {\n\tif p.Item.Slate == openingSlate {\n\t\treturn c.openingRequest(p)\n\t}\n'),
+    (ITEMS, '\tinvalidated, err := s.saveChannelWithMerges(ctx, &c, revision)\n\tif err == nil {\n', '\tif err := s.measureOpenings(ctx, &c); err != nil {\n\t\treturn c, err\n\t}\n\tinvalidated, err := s.saveChannelWithMerges(ctx, &c, revision)\n\tif err == nil {\n\t\ts.prepareOpenings(c)\n'),
+    (PREVIEW, '\t\tfrom, until := s.o.Now(), s.o.Now().Add(6*time.Hour)\n', '\t\tif e := s.measureOpenings(r.Context(), &c); e != nil {\n\t\t\townerResult(w, nil, e, r.Header.Get("Accept-Language"))\n\t\t\treturn\n\t\t}\n\t\tfrom, until := s.o.Now(), s.o.Now().Add(6*time.Hour)\n'),
+    (ASSETS, '\tif index {\n\t\treturn "livetv_channel_assets", nil\n', '\tif index && store.DialectOf(s.db) != store.Postgres {\n\t\treturn openingRefs, nil\n\t}\n\tif index {\n\t\treturn "livetv_channel_assets", nil\n'),
+    (REPLACE, 'func replaceChannelAsset(ctx context.Context, tx *sql.Tx, refs, old, new string) error {\n', 'func replaceChannelAsset(ctx context.Context, tx *sql.Tx, refs, old, new string, facts *assetFacts) error {\n'),
+    (REPLACE, '\t\tif rawPins := channel["pins"]; len(rawPins) > 0 {\n', '\t\tif blocks := channel["blocks"]; len(blocks) > 0 {\n\t\t\tnext, err := replaceBlockOpenings(blocks, old, new, facts)\n\t\t\tif err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n\t\t\tchannel["blocks"] = next\n\t\t}\n\t\tif rawPins := channel["pins"]; len(rawPins) > 0 {\n'),
+    (SHELF, 'replaceChannelAsset(ctx, tx, channels, old.Digest, asset.Digest)', 'replaceChannelAsset(ctx, tx, channels, old.Digest, asset.Digest, facts)'),
+    (BLOCKS, '  watched?: "" | "watched" | "unwatched";\n};\nexport type Pin = {\n', '  watched?: "" | "watched" | "unwatched";\n  /** The Library video that airs when the block starts. The server fills in its length. */\n  opening?: { digest: string; durationMs?: number };\n};\nexport type Pin = {\n'),
+    (MODEL, 'export type OnAirAsset = {\n', 'export type OnAirAsset = {\n  durationMs?: number;\n'),
+    (PROGRAMMING, 'import { ProgrammePicker } from "./ProgrammePicker";\n', 'import { BlockOpening } from "./BlockOpening";\nimport { ProgrammePicker } from "./ProgrammePicker";\n'),
+    (PROGRAMMING, '            <Field label={t("No repeats within (days)")}>\n', '            {editing.kind === "block" && (\n              <BlockOpening\n                value={editing.value.opening}\n                onChange={(opening) => update({ opening })}\n              />\n            )}\n            <Field label={t("No repeats within (days)")}>\n'),
+    (AIRINGS, '  | "ident"\n', '  | "opening"\n  | "ident"\n'),
+    (AIRINGS, '  "spot",\n  "ident",\n', '  "spot",\n  "opening",\n  "ident",\n'),
+    (AIRINGS, '    ident: t("Ident"),\n', '    opening: t("Block opening"),\n    ident: t("Ident"),\n'),
+    (AIRCSS, '.schedule-ident,\n', '.schedule-opening,\n.schedule-ident,\n'),
 ]
 COPIES = [
     ("onair/background_sound.go", "internal/onair/background_sound.go"),
@@ -1617,6 +1657,12 @@ COPIES = [
     ("web/FitPopover.tsx", "web/src/components/FitPopover.tsx"),
     ("web/FitPopover.test.ts", "web/src/components/FitPopover.test.ts"),
     ("onair/stremio_scene_file_test.go", "internal/onair/stremio_scene_file_test.go"),
+    ("livetv/block_opening.go", "internal/livetv/block_opening.go"),
+    ("livetv/stremio_block_opening_test.go", "internal/livetv/stremio_block_opening_test.go"),
+    ("onair/block_opening.go", "internal/onair/block_opening.go"),
+    ("onair/stremio_block_opening_test.go", "internal/onair/stremio_block_opening_test.go"),
+    ("web/BlockOpening.tsx", "web/src/pages/livetv/BlockOpening.tsx"),
+    ("web/block-opening.test.tsx", "web/src/pages/livetv/block-opening.test.tsx"),
     ("livetv/series_name.go", "internal/livetv/series_name.go"),
     ("livetv/series_name_test.go", "internal/livetv/series_name_test.go"),
     ("livetv/stremio_channel_limit_test.go", "internal/livetv/stremio_channel_limit_test.go"),

@@ -79,6 +79,12 @@ Uma cena "Logo de canto" com imagem ou texto próprio vai ao ar como foi desenha
 
 No Ether original, o vídeo de fundo de uma cena sai sempre mudo. Aqui ele ganha a opção "Som do vídeo", desligada por padrão. Um vídeo em "Substituir cena" continua sempre com som, e o da tarja inferior, sempre mudo.
 
+## Abertura do bloco
+
+Cada bloco da programação pode ter uma abertura. Ao editar o bloco, escolha em "Abertura do bloco" um vídeo da Biblioteca, de até 30 segundos. Ele toca inteiro, com o próprio som, quando o bloco começa, e o primeiro episódio vem logo depois. O bloco termina na mesma hora. Um bloco sem vídeo escolhido começa direto no episódio.
+
+A abertura aparece na linha do tempo da programação, mas não no guia. Se um horário fixo interrompe o bloco, ela não toca de novo na volta. O vídeo é preparado quando você salva o canal. Um vídeo em uso não pode ser apagado da Biblioteca, e uma nova versão dele vale também para os blocos.
+
 ## Vídeo como camada
 
 Nas cenas de tela cheia, um vídeo inserido pelo botão "Vídeo" vira uma camada: aparece na lista de camadas, muda de tamanho e de lugar como uma imagem, e o que fica abaixo dele (imagens, textos, o pôster ou a arte do programa) aparece atrás. Com a camada selecionada, o painel direito tem o encaixe, o ponto de início, o som e a cor a remover. Um vídeo que já era o fundo da cena continua como estava e ganha o botão "Transformar em camada". Cabem até 4 vídeos por cena. Cenas com vídeo em camada são preparadas em 720p, ou em 360p se o servidor demorar demais. A Tarja inferior continua com o vídeo de fundo.
