@@ -693,7 +693,7 @@ function loadCustomFont(id: string): Promise<void> {
         '\tif l.Fit == "box" {\n'
         "\t\tboxW, boxH = r.n(l.W, 0), r.n(l.H, 0)\n"
         "\t}\n"
-        "\tboxed := boxW > 0 && boxH > 0\n"
+        "\tboxed := boxW > 0 && boxH > 0 && size > 0\n"
         "\tif boxed {\n"
         "\t\tl.MaxWidth = 0\n"
         "\t}\n"
@@ -711,7 +711,7 @@ function loadCustomFont(id: string): Promise<void> {
         "\t\tratio, fitted := fitTextBox(text, boxW, boxH, size, track, l.MaxLines, func(s string) float64 {\n"
         "\t\t\treturn float64(font.MeasureString(face, s)) / 64 / density\n"
         "\t\t})\n"
-        "\t\tif ratio < 1 {\n"
+        "\t\tif ratio != 1 {\n"
         "\t\t\tsize *= ratio\n"
         "\t\t\ttrack *= ratio\n"
         "\t\t\tface.Close()\n"
@@ -741,7 +741,7 @@ function loadCustomFont(id: string): Promise<void> {
         "  let track = n(l.track);\n"
         '  const boxW = l.fit === "box" ? n(l.w) : 0,\n'
         '    boxH = l.fit === "box" ? n(l.h) : 0;\n'
-        "  const boxed = boxW > 0 && boxH > 0;\n"
+        "  const boxed = boxW > 0 && boxH > 0 && size > 0;\n"
         "  let typed = Infinity;\n"
         "  for (const b of l.behave ?? [])\n"
         "    if (b.typewriter && boxed)\n"
@@ -834,7 +834,7 @@ function loadCustomFont(id: string): Promise<void> {
     (
         INSERT,
         "      fill: \"{text}\",\n      w: undefined,\n      h: undefined,\n",
-        "      fill: \"{text}\",\n      fit: \"box\",\n      x: 560,\n      w: 800,\n      h: 120,\n",
+        "      fill: \"{text}\",\n      fit: \"box\",\n      x: 560,\n      w: 800,\n      h: 96,\n",
     ),
     (
         INSERT,
@@ -843,8 +843,8 @@ function loadCustomFont(id: string): Promise<void> {
         "                  ...(slot.includes(\"poster\") || slot.includes(\"backdrop\")\n"
         "                    ? {}\n"
         "                    : slot.endsWith(\".title\")\n"
-        "                      ? { fit: \"box\", x: 560, w: 800, h: 140 }\n"
-        "                      : { fit: \"box\", h: 80 }),\n",
+        "                      ? { fit: \"box\", x: 560, w: 800, h: 60 }\n"
+        "                      : { fit: \"box\", h: 60 }),\n",
     ),
     (INSPECTOR, 'import { layerBounds } from "./scene-bounds";\n', 'import { layerBounds } from "./scene-bounds";\nimport { alignTextBlock, fromTextBlock, toTextBlock } from "./text-block";\n'),
     (
@@ -885,7 +885,7 @@ function loadCustomFont(id: string): Promise<void> {
         INSPECTOR,
         '            {(["size", "weight", "track", "maxWidth", "maxLines"] as const).map(number)}\n',
         '            {(["size", "weight", "track", "maxWidth", "maxLines"] as const)\n'
-        '              .filter((key) => !block || key !== "maxWidth")\n'
+        '              .filter((key) => !block || (key !== "size" && key !== "maxWidth"))\n'
         "              .map(number)}\n",
     ),
     (

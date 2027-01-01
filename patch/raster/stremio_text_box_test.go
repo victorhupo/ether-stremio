@@ -20,15 +20,16 @@ func TestStremioTextBoxFits(t *testing.T) {
 		lines    []string
 	}{
 		{"Up next", 200, 20, 0, [2]float64{1, 1}, []string{"Up next"}},
-		{"The Suite Life", 100, 43, 0, [2]float64{1, 1}, []string{"The Suite", "Life"}},
-		{"The Suite Life", 100, 43, 1, [2]float64{.7, .72}, []string{"The Suite Life"}},
-		{"The Suite Life", 100, 20, 0, [2]float64{.7, .72}, []string{"The Suite Life"}},
-		{"Extraordinary", 65, 20, 0, [2]float64{.49, .51}, []string{"Extraordinary"}},
+		{"Up next", 700, 60, 0, [2]float64{3, 3}, []string{"Up next"}},
+		{"The Suite Life", 70, 40, 0, [2]float64{.5, .5}, []string{"The Suite Life"}},
+		{"The Suite Life", 100, 43, 2, [2]float64{.98, 1}, []string{"The Suite", "Life"}},
+		{"The Suite Life", 700, 40, 2, [2]float64{2, 2}, []string{"The Suite Life"}},
+		{"Extraordinary", 65, 43, 3, [2]float64{.5, .5}, []string{"Extraordinary"}},
 		{"Now\nNext", 200, 43, 0, [2]float64{1, 1}, []string{"Now", "Next"}},
 		{"", 200, 20, 0, [2]float64{1, 1}, []string{""}},
 	} {
 		ratio, lines := fitTextBox(c.text, c.w, c.h, 20, 0, c.maxLines, measure)
-		if ratio < c.ratio[0] || ratio > c.ratio[1] || !slices.Equal(lines, c.lines) {
+		if ratio < c.ratio[0]-1e-9 || ratio > c.ratio[1]+1e-9 || !slices.Equal(lines, c.lines) {
 			t.Errorf("%q in %vx%v: %v %q", c.text, c.w, c.h, ratio, lines)
 		}
 	}
@@ -56,8 +57,11 @@ func TestStremioTextBoxHoldsLongTitles(t *testing.T) {
 	if left.Min.X > int(x)+10 || right.Max.X < int(x+w)-10 {
 		t.Errorf("left at %v, right at %v", left, right)
 	}
-	top, middle, bottom := draw("Zack", "", "top"), draw("Zack", "", "middle"), draw("Zack", "", "bottom")
-	if top.Min.Y >= middle.Min.Y || middle.Min.Y >= bottom.Min.Y || top.Dy() != bottom.Dy() {
+	if small, large := left, draw("Zack & Cody em Ação", "", ""); small.Dy() < 55 || large.Dx() < int(w)-25 {
+		t.Errorf("a short title is drawn in %v and a long one in %v, smaller than the box", small, large)
+	}
+	top, middle, bottom := draw("Zack & Cody em Ação", "", "top"), draw("Zack & Cody em Ação", "", "middle"), draw("Zack & Cody em Ação", "", "bottom")
+	if top.Min.Y >= middle.Min.Y || middle.Min.Y >= bottom.Min.Y {
 		t.Errorf("top %v, middle %v, bottom %v", top, middle, bottom)
 	}
 }

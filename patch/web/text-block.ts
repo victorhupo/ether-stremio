@@ -65,6 +65,8 @@ export function toTextBlock(
     w: Math.max(text.w, width, text.size) * wide,
     h: textHeight(text.lines.length, text.size) * tall,
     maxWidth: undefined,
+    // A text that breaks into lines still may; the others stay on one.
+    maxLines: text.lines.length > 1 ? text.lines.length : undefined,
     size: change(l.size, n(l.size, 60), (v) => v * tall),
     ...(l.track === undefined ? {} : { track: change(l.track, n(l.track, 0), (v) => v * tall) }),
     ...(still ? { scaleX: 1, scaleY: 1 } : {}),

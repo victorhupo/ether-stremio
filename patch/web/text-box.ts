@@ -1,6 +1,6 @@
 /**
- * A text box holds its text whatever its length: the lines break at the box's
- * width, and the letters shrink until every line fits. text_box.go does the same.
+ * In a text box the letters are as large as the box allows, whatever the text's
+ * length. It stays on one line unless more are allowed. text_box.go does the same.
  */
 export const FIRST_LINE = 0.8;
 export const LINE_GAP = 1.15;
@@ -10,7 +10,7 @@ export const textHeight = (lines: number, size: number) =>
 
 const wordsOf = (text: string) => text.split(/\s+/).filter(Boolean);
 
-/** How much smaller than `size` the letters are, and the lines. `measure` ignores tracking. */
+/** The letters' size, as a multiple of `size`, and the lines. `measure` ignores tracking. */
 export function fitTextBox(
   text: string,
   w: number,
@@ -18,44 +18,35 @@ export function fitTextBox(
   size: number,
   track: number,
   maxLines: number,
-  measure: (word: string) => number,
+  measure: (text: string) => number,
 ) {
-  const space = measure(" ") + 2 * track;
-  const paragraphs = text
-    .split("\n")
-    .map((paragraph) =>
-      wordsOf(paragraph).map((word) => ({
-        word,
-        width: measure(word) + ([...word].length - 1) * track,
-      })),
-    );
-  for (let ratio = 1; ; ratio *= 0.99) {
-    const limit = (w + 0.5) / ratio;
+  const width = (s: string) => measure(s) + Math.max(0, [...s].length - 1) * track;
+  const paragraphs = text.split("\n").map((paragraph) => wordsOf(paragraph).join(" "));
+  const widest = Math.max(...paragraphs.map(width));
+  const largest = h / textHeight(paragraphs.length, size);
+  const single = widest * largest > w ? w / widest : largest;
+  if (maxLines <= paragraphs.length || single === largest)
+    return { ratio: single, lines: paragraphs };
+  for (let ratio = largest; ratio > single; ratio *= 0.99) {
+    const limit = w / ratio;
     const lines: string[] = [];
     let fits = true;
-    for (const words of paragraphs) {
-      let line = "",
-        width = 0;
-      for (const next of words) {
-        if (next.width > limit) fits = false;
-        if (line && width + space + next.width > limit) {
+    for (const paragraph of paragraphs) {
+      let line = "";
+      for (const word of wordsOf(paragraph)) {
+        if (width(word) > limit) fits = false;
+        if (!line) line = word;
+        else if (width(line + " " + word) > limit) {
           lines.push(line);
-          line = next.word;
-          width = next.width;
-        } else if (!line) {
-          line = next.word;
-          width = next.width;
-        } else {
-          line += " " + next.word;
-          width += space + next.width;
-        }
+          line = word;
+        } else line += " " + word;
       }
       lines.push(line);
     }
-    if (textHeight(lines.length, size * ratio) > h + 0.5 || (maxLines && lines.length > maxLines))
-      fits = false;
-    if (fits || ratio < 0.05) return { ratio, lines };
+    if (fits && lines.length <= maxLines && textHeight(lines.length, size * ratio) <= h)
+      return { ratio, lines };
   }
+  return { ratio: single, lines: paragraphs };
 }
 
 /** The first `count` characters, for text that is being typed. */
