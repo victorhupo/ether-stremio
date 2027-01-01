@@ -1185,6 +1185,7 @@ function loadCustomFont(id: string): Promise<void> {
     (MOMENTS, '\t\tseq := raster.NewSequence(stillJob.Doc, stillJob.Bind, 1280, 720)\n', '\t\ts.stillMovies(ctx, &stillJob, max(1, stillJob.Doc.Poster), 1280)\n\t\tseq := raster.NewSequence(stillJob.Doc, stillJob.Bind, 1280, 720)\n'),
     (MOMENTS, '\t\t\tplate := renderFn(rawJob.Doc, rawJob.Bind, max(1, rawJob.Doc.Poster), 1280, 720)\n', '\t\t\ts.stillMovies(ctx, &rawJob, max(1, rawJob.Doc.Poster), 1280)\n\t\t\tplate := renderFn(rawJob.Doc, rawJob.Bind, max(1, rawJob.Doc.Poster), 1280, 720)\n'),
     # A video among the layers of a scene, in the editor.
+    (REMIX, 'import { onair, type Bindings } from "../model";\n', 'import { onair, type Bindings } from "../model";\nimport { showVideoStills } from "../layer-videos";\n'),
     (PICKER, '  const [frames, setFrames] = useState<string[]>([]);\n', ''),
     (PICKER, '''  useEffect(() => {
     setFrames([]);

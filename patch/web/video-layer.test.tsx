@@ -62,10 +62,14 @@ it("inserts a video as a layer, and behind a lower third", () => {
 });
 
 it("turns the background video into a layer where it was seen", () => {
-  const video = {
-    ...{ assetDigest: "d", mode: "background", fit: "contain", start: 2, sound: true },
+  const video: StyleScene["video"] = {
+    assetDigest: "d",
+    mode: "background",
+    fit: "contain",
+    start: 2,
+    sound: true,
     ...{ keyGreen: true, keyColor: "#0047bb", keyStrength: 70 },
-  } as const;
+  };
   const next = videoAsLayer(scene("upnext", [background, title], video), "Video");
   expect(next.video).toBeUndefined();
   expect(next.document.layers.map((l) => l.id)).toEqual(["bg", "video-1", "title"]);
