@@ -58,6 +58,7 @@ REPAIR = "internal/onair/repair.go"
 VALIDATION = "internal/onair/studio_validation.go"
 PLAYOUT = "internal/onair/playout.go"
 ROUTES = "internal/onair/handler.go"
+UPLOADS = "internal/admin/http.go"
 LIBRARY = "web/src/pages/livetv/library/Library.tsx"
 LOOKTAB = "web/src/pages/livetv/onair/LookTab.tsx"
 PORTUGUESE = "web/src/i18n/locales/pt-BR.json"
@@ -1113,6 +1114,7 @@ function loadCustomFont(id: string): Promise<void> {
     (REPAIR, '\tif vm, ok := sm["video"].(map[string]any); ok {\n', '\trepairNarration(sm, role, dur)\n\n\tif vm, ok := sm["video"].(map[string]any); ok {\n'),
     (VALIDATION, '\t\tif len(sc.Sounds) > 4 {\n', '\t\tif err = validateNarration(sc, where, role.Duration); err != nil {\n\t\t\treturn err\n\t\t}\n\t\tif len(sc.Sounds) > 4 {\n'),
     (ROUTES, '\ts.StudioRoutes(r)\n', '\ts.StudioRoutes(r)\n\ts.narratorRoutes(r)\n'),
+    (UPLOADS, '\tif path == "/api/onair/assets" {\n', '\tif path == "/api/onair/assets" || path == "/api/onair/narrator/voices" {\n'),
     (SAMPLES, '\to.Upcoming = func(ctx context.Context) []core.ClipRequest { return a.livetv.GraphicsRequests(ctx, "") }\n', '\to.Upcoming = func(ctx context.Context) []core.ClipRequest { return a.livetv.GraphicsRequests(ctx, "") }\n\to.Narrations = func(ctx context.Context) []core.ClipRequest { return a.livetv.NarrationRequests(ctx) }\n'),
     (ONAIR, 'func (s *Service) clipRequest(c Channel, p Programme, snapshots ...[]Programme) core.ClipRequest {\n', 'func (s *Service) cardRequest(c Channel, p Programme, snapshots ...[]Programme) core.ClipRequest {\n'),
     (STUDIO, 'import type { BugSettings, StyleScreens } from "./model";\n', 'import type { BugSettings, StyleScreens } from "./model";\nimport type { SceneNarration } from "./narrator";\n'),
@@ -1143,6 +1145,7 @@ function loadCustomFont(id: string): Promise<void> {
     ],
 ]
 COPIES = [
+    ("admin/stremio_narrator_test.go", "internal/admin/stremio_narrator_test.go"),
     ("onair/narration.go", "internal/onair/narration.go"),
     ("onair/narrator.go", "internal/onair/narrator.go"),
     ("onair/narrator_routes.go", "internal/onair/narrator_routes.go"),

@@ -194,7 +194,8 @@ jobs:
           export PATH="$PWD/dist/ffmpeg/linux-amd64:$PATH"
           go test -race -count=1 -timeout 15m -v -run '^TestStremioNarrat' ./internal/onair | tee ../narrador.txt
           go test -count=1 -timeout 15m -v -run '^TestStremioNarrat' ./internal/livetv | tee -a ../narrador.txt
-          [ "$(grep -c -- '^--- PASS: TestStremioNarrat' ../narrador.txt)" = 7 ]
+          go test -count=1 -timeout 15m -v -run '^TestStremioNarrat' ./internal/admin | tee -a ../narrador.txt
+          [ "$(grep -c -- '^--- PASS: TestStremioNarrat' ../narrador.txt)" = 8 ]
       - name: Testes oficiais dos estilos
         if: matrix.nome == 'estilos'
         working-directory: ether
