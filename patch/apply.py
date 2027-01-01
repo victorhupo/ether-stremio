@@ -1572,6 +1572,9 @@ export const unseen = (l: Layer, t: number) =>
     (AIRINGS, '  "spot",\n  "ident",\n', '  "spot",\n  "opening",\n  "ident",\n'),
     (AIRINGS, '    ident: t("Ident"),\n', '    opening: t("Block opening"),\n    ident: t("Ident"),\n'),
     (AIRCSS, '.schedule-ident,\n', '.schedule-opening,\n.schedule-ident,\n'),
+    # O vídeo de uma cena pronta entra na hora dela, sem tocar antes uma cópia do começo.
+    (CLOCK, "!b.current.lastFrameAt.IsZero() ||\n\t\tb.atSegmentBoundary()\n", "!b.current.lastFrameAt.IsZero() ||\n\t\tb.atSegmentBoundary() || b.sceneStartsNow(current)\n"),
+    (CLOCK, "\t\tif b.momentCard != nil {\n\t\t\tselect {\n", "\t\tif b.momentCard != nil && b.cardMoves(momentFallback) {\n\t\t\tselect {\n"),
 ]
 COPIES = [
     ("onair/background_sound.go", "internal/onair/background_sound.go"),
@@ -1601,6 +1604,8 @@ COPIES = [
     ("livetv/logo_yields.go", "internal/livetv/logo_yields.go"),
     ("livetv/stremio_logo_yields_test.go", "internal/livetv/stremio_logo_yields_test.go"),
     ("livetv/later.go", "internal/livetv/later.go"),
+    ("livetv/scene_start.go", "internal/livetv/scene_start.go"),
+    ("livetv/stremio_scene_start_test.go", "internal/livetv/stremio_scene_start_test.go"),
     ("onair/overlay_mixer.go", "internal/onair/overlay_mixer.go"),
     ("onair/stremio_overlay_mixer_test.go", "internal/onair/stremio_overlay_mixer_test.go"),
     ("raster/over.go", "internal/onair/raster/over.go"),
