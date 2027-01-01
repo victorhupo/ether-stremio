@@ -55,6 +55,7 @@ INSERT = "web/src/pages/livetv/onair/editor/InsertBar.tsx"
 LAYERS = "web/src/components/studio/StudioLayers.tsx"
 SCENE = "internal/onair/scene/scene.go"
 REPAIR = "internal/onair/repair.go"
+VALIDATION = "internal/onair/studio_validation.go"
 PLAYOUT = "internal/onair/playout.go"
 LOOKTAB = "web/src/pages/livetv/onair/LookTab.tsx"
 PORTUGUESE = "web/src/i18n/locales/pt-BR.json"
@@ -239,8 +240,8 @@ EDITS = [
         "\t\to.lower.blend(video, f, overlayFade(lowerAge, overlayStillSpan))\n\t}\n",
     ),
     (PLAN, "\toverlayBug   *videoOverlay\n", "\toverlayBug   *videoOverlay\n\t// overlayMoves holds the lower thirds that may have pictures in memory.\n\toverlayMoves []*animatedOverlay\n"),
-    (STYLES, '\tCrossfade   bool    `json:"crossfade,omitempty"`\n', '\tCrossfade   bool    `json:"crossfade,omitempty"`\n\tKeyGreen    bool    `json:"keyGreen,omitempty"` // green areas are transparent over a programme\n'),
-    (STUDIO, "  start: number;\n  crossfade?: boolean;\n", "  start: number;\n  crossfade?: boolean;\n  /** Green areas are transparent; for scenes drawn over the programme. */\n  keyGreen?: boolean;\n"),
+    (STYLES, '\tCrossfade   bool    `json:"crossfade,omitempty"`\n', '\tCrossfade   bool    `json:"crossfade,omitempty"`\n\tKeyGreen    bool    `json:"keyGreen,omitempty"`    // a colour of the video is transparent\n\tKeyColor    string  `json:"keyColor,omitempty"`    // "#rrggbb", green when empty\n\tKeyStrength int     `json:"keyStrength,omitempty"` // 1 to 100, 50 when empty\n'),
+    (STUDIO, "  start: number;\n  crossfade?: boolean;\n", "  start: number;\n  crossfade?: boolean;\n  /** A colour of the video is transparent. */\n  keyGreen?: boolean;\n  /** That colour, \"#rrggbb\"; green when not set. */\n  keyColor?: string;\n  /** How much around that colour goes too, 1 to 100; 50 when not set. */\n  keyStrength?: number;\n"),
     # The editor paints the scene's video behind its layers, as on air.
     (
         CANVAS,
@@ -251,7 +252,7 @@ EDITS = [
         STAGE,
         'import { Canvas, type CanvasProps } from "./editor/Canvas";\n',
         'import { Canvas, type CanvasProps } from "./editor/Canvas";\n'
-        'import { syncVideo } from "./green-key";\n'
+        'import { syncVideo } from "./color-key";\n'
         'import { programmeBackdrop, SceneVideoView } from "./SceneVideoView";\n',
     ),
     (
@@ -307,26 +308,7 @@ EDITS = [
     (
         PICKER,
         '          <Button onClick={() => onChange({ ...scene, video: undefined })}>\n',
-        """          {scene.role === "lowerthird" ? (
-            <div className="space-y-1">
-              <label>
-                {t("Remove the green background")}
-                <Switch
-                  checked={!!video.keyGreen}
-                  onChange={(e) => patch({ keyGreen: e.target.checked || undefined })}
-                />
-              </label>
-              <p className="text-xs text-fg-muted">
-                {t("The green areas become transparent and the programme shows through.")}
-              </p>
-            </div>
-          ) : (
-            <p className="text-xs text-fg-muted">
-              {t(
-                "To remove a green background and show the video over the programme, use it in a lower third scene.",
-              )}
-            </p>
-          )}
+        """          <ChromaKey role={scene.role} video={video} frames={frames} onChange={patch} />
           <Button onClick={() => onChange({ ...scene, video: undefined })}>
 """,
     ),
@@ -334,22 +316,29 @@ EDITS = [
         PORTUGUESE,
         '{\n  "m_',
         '{\n'
-        '  "m_0325c6e084e3bd": "Remover o fundo verde",\n'
+        '  "m_1ece5929b23f24": "Remover uma cor de fundo (chroma key)",\n'
+        '  "m_1056d2933eb295": "Cor a remover",\n'
+        '  "m_11338058136794": "Conta-gotas",\n'
+        '  "m_071362005aa5ca": "Clique na imagem, em cima da cor que deve sumir.",\n'
+        '  "m_0c59cc1b887fbe": "Onde estava essa cor, aparece o programa.",\n'
+        '  "m_033f607c427883": "Onde estava essa cor, aparece o fundo da cena: as camadas de baixo que cobrem a tela toda. As outras continuam na frente do vídeo.",\n'
+        '  "m_1f09d0f76460d6": "Para remover uma cor de fundo nesta cena, mude o modo do vídeo para Fundo.",\n'
+        '  "m_0b77261ba683bb": "No canal, o logo de canto é uma imagem parada, sem este vídeo.",\n'
+        '  "m_0eb91a929956b7": "Imagem {n} do vídeo",\n'
+        '  "m_1a93e2b5af20d6": "Quebrar linha",\n'
         '  "m_1c7e7e07a32853": "Bloco de texto",\n'
         '  "m_0083d5d3a24d34": "A cena de logo de canto deste visual tem arte própria e vai ao ar como foi desenhada. Só as opções de sumir nos intervalos e nos créditos valem.",\n'
         '  "m_022711b18a83a1": "Depois do próximo: programa",\n'
         '  "m_125e1941e59610": "Depois do próximo: horário",\n'
         '  "m_1b4ec0df9e0906": "Depois do próximo: pôster",\n'
         '  "m_15255c3ffebc1a": "Depois do próximo: fundo",\n'
-        '  "m_092b0a9364a00d": "As partes verdes ficam transparentes e o programa aparece por trás.",\n'
-        '  "m_0684f56fe19209": "Para remover o fundo verde e mostrar o vídeo por cima do programa, use-o em uma cena Tarja inferior.",\n'
         '  "m_',
     ),
     (REMIX, "  playing = false,\n  time,\n}: {\n", "  playing = false,\n  time,\n  transparent = false,\n}: {\n"),
     (REMIX, "  playing?: boolean;\n  time?: number;\n}) {\n", "  playing?: boolean;\n  time?: number;\n  /** Lets what is behind the scene show through. */\n  transparent?: boolean;\n}) {\n"),
     (REMIX, '      className="aspect-video w-full rounded-lg bg-black"\n', '      className={`aspect-video w-full rounded-lg ${transparent ? "relative" : "bg-black"}`}\n'),
     # "Play the sequence" shows a scene's video behind it, and the lower third over the programme.
-    (SEQUENCE, 'import { usePreviewAudio } from "./preview-audio";\n', 'import { usePreviewAudio } from "./preview-audio";\nimport { syncVideo } from "../green-key";\nimport { SceneVideoView } from "../SceneVideoView";\n'),
+    (SEQUENCE, 'import { usePreviewAudio } from "./preview-audio";\n', 'import { usePreviewAudio } from "./preview-audio";\nimport { syncVideo } from "../color-key";\nimport { SceneVideoView } from "../SceneVideoView";\n'),
     (SEQUENCE, '      { label: t("Programme"), programme: true },\n', '      { label: t("Programme"), programme: true, overlay: scene("lowerthird") },\n'),
     (SEQUENCE, "            : 6,\n", '            : "overlay" in c && c.overlay\n              ? (style.roles[c.overlay.role]?.duration ?? 8)\n              : 6,\n'),
     (SEQUENCE, "  const video = useRef<HTMLVideoElement>(null);\n", '  const overlay = chapter && "overlay" in chapter ? chapter.overlay : undefined;\n  const shown = chapter?.scene ?? overlay;\n  const video = useRef<HTMLVideoElement>(null);\n'),
@@ -607,39 +596,58 @@ function loadCustomFont(id: string): Promise<void> {
         "  }, [p.document, p.bindings]);\n  return (\n    <Canvas\n      {...p}\n      bindings={bindings}\n",
         "  }, [p.document, p.bindings]);\n"
         "  const keyed = useRef<HTMLCanvasElement>(null);\n"
-        "  const keyGreen = !!p.overProgramme && !!p.sceneVideo?.keyGreen;\n"
+        "  const chroma = sceneChroma(p.sceneVideo, !!p.overProgramme);\n"
+        "  const split = !!chroma && !p.overProgramme;\n"
+        "  const parts = useMemo(\n"
+        "    () => (split ? splitBehindVideo(p.document) : undefined),\n"
+        "    [split, p.document],\n"
+        "  );\n"
+        "  const under = useRef<HTMLCanvasElement>(null);\n"
         "  const shown = useSceneBackdrop(bindings, {\n"
-        "    layers: p.document.layers,\n"
+        "    layers: (parts?.front ?? p.document).layers,\n"
         "    active: (!!videoUrl || !!p.overProgramme) && p.sceneVideo?.mode !== \"replace\",\n"
-        "    source: videoUrl ? (keyGreen ? keyed : videoRef) : undefined,\n"
+        "    source: videoUrl ? (chroma ? keyed : videoRef) : undefined,\n"
         "    video: videoRef,\n"
         "    fit: p.sceneVideo?.fit ?? \"cover\",\n"
+        "    chroma,\n"
         "    behind: p.overProgramme ? \"checker\" : \"black\",\n"
+        "    under: parts && { canvas: under, scene: parts.behind, time: p.time },\n"
         "  });\n"
-        "  return (\n    <Canvas\n      {...p}\n      bindings={shown}\n",
+        "  return (\n    <Canvas\n      {...p}\n      bindings={shown}\n      picture={parts?.front}\n",
     ),
-    (STAGE, "                keyGreen={p.overProgramme && p.sceneVideo?.keyGreen}\n", "                keyGreen={keyGreen}\n                keyed={keyed}\n"),
+    (STAGE, "                keyGreen={p.overProgramme && p.sceneVideo?.keyGreen}\n", "                chroma={chroma}\n                keyed={keyed}\n"),
     (SEQUENCE, 'import { SceneVideoView } from "../SceneVideoView";\n', 'import { SceneVideoView } from "../SceneVideoView";\nimport { useSceneBackdrop } from "../scene-backdrop";\n'),
     (
         SEQUENCE,
         "  const picture = shown ? (\n",
         "  const keyed = useRef<HTMLCanvasElement>(null);\n"
-        "  const keyGreen = !!overlay && !!shown?.video?.keyGreen;\n"
+        "  const chroma = sceneChroma(shown?.video, !!overlay);\n"
+        "  const split = !!chroma && !overlay;\n"
+        "  const scene = shown?.document;\n"
+        "  const parts = useMemo(\n"
+        "    () => (split && scene ? splitBehindVideo(scene) : undefined),\n"
+        "    [split, scene],\n"
+        "  );\n"
+        "  const under = useRef<HTMLCanvasElement>(null);\n"
+        "  const underBindings = useMemo(() => styleBindings(style, {}, bindings), [style, bindings]);\n"
+        "  const sceneTime = Math.min(local, scene?.duration ?? local);\n"
         "  const hasVideo = !!shown?.video && !!videoSource;\n"
         "  const { backdrop } = useSceneBackdrop(noBindings, {\n"
-        "    layers: shown?.document.layers ?? [],\n"
+        "    layers: (parts?.front ?? scene)?.layers ?? [],\n"
         "    active: open && (hasVideo || !!overlay) && shown?.video?.mode !== \"replace\",\n"
-        "    source: hasVideo ? (keyGreen ? keyed : video) : undefined,\n"
+        "    source: hasVideo ? (chroma ? keyed : video) : undefined,\n"
         "    video,\n"
         "    fit: shown?.video?.fit ?? \"cover\",\n"
+        "    chroma,\n"
         "    behind: overlay && programmeSource ? programmeSource : \"black\",\n"
+        "    under: parts && { canvas: under, scene: parts.behind, time: sceneTime },\n"
         "  });\n\n"
         "  const picture = shown ? (\n",
     ),
     (SEQUENCE, "export function SequencePreview({\n", "const noBindings: SceneBindings = { tokens: {}, slots: {} };\nexport function SequencePreview({\n"),
     (SEQUENCE, 'import { StyleThumbnail } from "./RemixPanel";\n', 'import type { SceneBindings } from "../scene-renderer";\nimport { StyleThumbnail } from "./RemixPanel";\n'),
-    (SEQUENCE, "          keyGreen={!!overlay && shown.video.keyGreen}\n", "          keyGreen={keyGreen}\n          keyed={keyed}\n"),
-    (SEQUENCE, "          time={Math.min(local, shown.document.duration)}\n          transparent\n", "          time={Math.min(local, shown.document.duration)}\n          backdrop={backdrop}\n          transparent\n"),
+    (SEQUENCE, "          keyGreen={!!overlay && shown.video.keyGreen}\n", "          chroma={chroma}\n          keyed={keyed}\n"),
+    (SEQUENCE, "          time={Math.min(local, shown.document.duration)}\n          transparent\n", "          time={sceneTime}\n          backdrop={backdrop}\n          transparent\n"),
     (REMIX, "  transparent = false,\n}: {\n", "  transparent = false,\n  backdrop,\n}: {\n"),
     (REMIX, "  /** Lets what is behind the scene show through. */\n  transparent?: boolean;\n", "  /** Lets what is behind the scene show through. */\n  transparent?: boolean;\n  /** What is behind the scene, for layers that mix with it. */\n  backdrop?: ImageBitmap;\n"),
     (REMIX, "    const bindings = loaded ?? (JSON.parse(bindingKey) as SceneBindings);\n", "    const bindings = { ...(loaded ?? (JSON.parse(bindingKey) as SceneBindings)), backdrop };\n"),
@@ -856,7 +864,8 @@ function loadCustomFont(id: string): Promise<void> {
         INSPECTOR,
         "  const number = (key: keyof Layer) => {\n",
         "  // A text inside a box keeps the box's size.\n"
-        '  const block = layer.type === "text" && layer.fit === "box";\n'
+        '  const block = layer.type === "text" && layer.fit === "box",\n'
+        "    wraps = (layer.maxLines ?? 0) > 1;\n"
         "  const measured = () =>\n"
         "    layerBounds(p.scene.document, bindings, time).find((b) => b.id === layer.id)?.text;\n"
         "  const setFit = (fit: string) => {\n"
@@ -885,7 +894,11 @@ function loadCustomFont(id: string): Promise<void> {
         INSPECTOR,
         '            {(["size", "weight", "track", "maxWidth", "maxLines"] as const).map(number)}\n',
         '            {(["size", "weight", "track", "maxWidth", "maxLines"] as const)\n'
-        '              .filter((key) => !block || (key !== "size" && key !== "maxWidth"))\n'
+        '              .filter(\n'
+        '                (key) =>\n'
+        '                  !block ||\n'
+        '                  (key !== "size" && key !== "maxWidth" && (key !== "maxLines" || wraps)),\n'
+        "              )\n"
         "              .map(number)}\n",
     ),
     (
@@ -983,6 +996,27 @@ function loadCustomFont(id: string): Promise<void> {
         "          )}\n"
         "          {settings.bug ? (\n            <BugControls\n",
     ),
+    # A colour of the video can be transparent in any scene; the layers that fill the screen show through.
+    (PICKER, 'import { LibraryPicker } from "../../library/LibraryPicker";\n', 'import { LibraryPicker } from "../../library/LibraryPicker";\nimport { ChromaKey } from "./ChromaKey";\n'),
+    (PICKER, '        canvas.width = 160;\n        canvas.height = 90;\n', '        canvas.width = 480;\n        canvas.height = 270;\n'),
+    (PICKER, '          ctx.drawImage(media, 0, 0, 160, 90);\n          result.push(canvas.toDataURL("image/jpeg"));\n', '          ctx.drawImage(media, 0, 0, 480, 270);\n          result.push(canvas.toDataURL());\n'),
+    (CANVAS, '  video?: React.ReactNode;\n', '  video?: React.ReactNode;\n  /** What to draw over the video, when part of the document is behind it. */\n  picture?: Scene;\n'),
+    (CANVAS, '    if (ctx) renderDocument(ctx, p.document, p.bindings, p.time);\n  }, [p.document, p.bindings, p.time]);\n', '    if (ctx) renderDocument(ctx, p.picture ?? p.document, p.bindings, p.time);\n  }, [p.picture, p.document, p.bindings, p.time]);\n'),
+    (STAGE, 'import { useEffect, useRef, useState } from "react";\n', 'import { useEffect, useMemo, useRef, useState } from "react";\n'),
+    (STAGE, 'import { programmeBackdrop, SceneVideoView } from "./SceneVideoView";\n', 'import { LayersBehindVideo, programmeBackdrop, SceneVideoView } from "./SceneVideoView";\nimport { sceneChroma, splitBehindVideo } from "./behind-video";\n'),
+    (STAGE, '        videoUrl || p.overProgramme ? (\n', '        videoUrl || p.overProgramme || parts ? (\n'),
+    (STAGE, '            {videoUrl ? (\n              <SceneVideoView\n', '            {parts ? (\n              <LayersBehindVideo\n                canvas={under}\n                scene={parts.behind}\n                bindings={bindings}\n                time={p.time}\n              />\n            ) : null}\n            {videoUrl ? (\n              <SceneVideoView\n'),
+    (SEQUENCE, 'import { SceneVideoView } from "../SceneVideoView";\n', 'import { LayersBehindVideo, SceneVideoView } from "../SceneVideoView";\nimport { sceneChroma, splitBehindVideo } from "../behind-video";\n'),
+    (SEQUENCE, 'import { StyleThumbnail } from "./RemixPanel";\n', 'import { styleBindings, StyleThumbnail } from "./RemixPanel";\n'),
+    (SEQUENCE, '      {shown.video && videoSource ? (\n', '      {parts ? (\n        <LayersBehindVideo\n          canvas={under}\n          scene={parts.behind}\n          bindings={underBindings}\n          time={sceneTime}\n        />\n      ) : null}\n      {shown.video && videoSource ? (\n'),
+    (SEQUENCE, '          scene={shown}\n', '          scene={parts ? { ...shown, document: parts.front } : shown}\n'),
+    (VALIDATION, '(v.Fit != "cover" && v.Fit != "contain") || v.Start < 0 {\n', '(v.Fit != "cover" && v.Fit != "contain") || v.Start < 0 || !v.validKey() {\n'),
+    (REPAIR, '\t\t\tvm["start"] = max(0, numOr(vm["start"], 0))\n', '\t\t\tvm["start"] = max(0, numOr(vm["start"], 0))\n\t\t\trepairKeyFields(vm)\n'),
+    (SCENES, '\tj.Bind.Slots = staticSlots\n', '\tbackground, art := j.liveBackground(r.Art)\n\tfor slot, v := range background {\n\t\tstaticSlots[slot] = v\n\t}\n\tj.Bind.Slots = staticSlots\n'),
+    (SCENES, '\texecReq.Art = nil\n', '\texecReq.Art = art\n'),
+    (SCENES, '\t}{j.Bind.Bindings, cacheReq}, map[string]string(nil), encode.Profile)\n', '\t}{j.Bind.Bindings, cacheReq}, art, encode.Profile)\n'),
+    (SCENES, '\t\tvar release func(error)\n', '\t\tif j.keyed() && background != nil {\n\t\t\tdrawn, stop := keyedFrames(ctx, s.o.FFmpeg(), j, *background, opts.Width, opts.Height)\n\t\t\tdefer stop()\n\t\t\tframes, opts.Background = drawn, nil\n\t\t}\n\t\tvar release func(error)\n'),
+    (INSPECTOR, '              .map(number)}\n          </div>\n', '              .map(number)}\n          </div>\n          {block && (\n            <label className="flex items-center justify-between gap-2 text-xs">\n              {t("Break lines")}\n              <Switch\n                checked={wraps}\n                onChange={(e) => patch({ maxLines: e.target.checked ? 3 : undefined })}\n              />\n            </label>\n          )}\n'),
     # Menus of the design area stay inside the window.
     (DESIGN, "  Input,\n  Popover,\n  confirmDialog,\n", "  Input,\n  confirmDialog,\n"),
     (DESIGN, 'import { SubtabNav } from "../../../components/layout";\n', 'import { SubtabNav } from "../../../components/layout";\nimport { Popover } from "../../../components/FitPopover";\n'),
@@ -995,7 +1029,7 @@ function loadCustomFont(id: string): Promise<void> {
             (STRIP, "Button, Input, Popover, confirmDialog", "Button, Input, confirmDialog", "../../../../components/FitPopover"),
             (SOUNDS, "Button, Input, Popover", "Button, Input", "../../../../components/FitPopover"),
             (TIMELINE, "Button, Input, Select, Popover, confirmDialog", "Button, Input, Select, confirmDialog", "../../../../components/FitPopover"),
-            (INSPECTOR, "Button, Input, Select, Textarea, Popover", "Button, Input, Select, Textarea", "../../../../components/FitPopover"),
+            (INSPECTOR, "Button, Input, Select, Textarea, Popover", "Button, Input, Select, Switch, Textarea", "../../../../components/FitPopover"),
             (INSERT, "Popover", "", "../../../../components/FitPopover"),
             (LAYERS, "Button, Input, Popover", "Button, Input", "../FitPopover"),
         ]
@@ -1026,13 +1060,21 @@ COPIES = [
     ("scene/stremio_over_video_test.go", "internal/onair/scene/stremio_over_video_test.go"),
     ("web/scene-backdrop.ts", "web/src/pages/livetv/onair/scene-backdrop.ts"),
     ("web/scene-backdrop.test.ts", "web/src/pages/livetv/onair/scene-backdrop.test.ts"),
-    ("livetv/green_key.go", "internal/livetv/green_key.go"),
+    ("onair/color_key.go", "internal/onair/color_key.go"),
+    ("onair/stremio_color_key_test.go", "internal/onair/stremio_color_key_test.go"),
+    ("onair/video_frames.go", "internal/onair/video_frames.go"),
+    ("onair/keyed_scene.go", "internal/onair/keyed_scene.go"),
+    ("onair/stremio_keyed_scene_test.go", "internal/onair/stremio_keyed_scene_test.go"),
     ("livetv/stremio_animated_overlay_test.go", "internal/livetv/stremio_animated_overlay_test.go"),
     ("raster/font_fallback.go", "internal/onair/raster/font_fallback.go"),
     ("raster/stremio_font_fallback_test.go", "internal/onair/raster/stremio_font_fallback_test.go"),
     ("web/custom-fonts.test.ts", "web/src/pages/livetv/onair/custom-fonts.test.ts"),
-    ("web/green-key.ts", "web/src/pages/livetv/onair/green-key.ts"),
-    ("web/green-key.test.ts", "web/src/pages/livetv/onair/green-key.test.ts"),
+    ("web/color-key.ts", "web/src/pages/livetv/onair/color-key.ts"),
+    ("web/color-key.test.ts", "web/src/pages/livetv/onair/color-key.test.ts"),
+    ("web/behind-video.ts", "web/src/pages/livetv/onair/behind-video.ts"),
+    ("web/behind-video.test.ts", "web/src/pages/livetv/onair/behind-video.test.ts"),
+    ("web/ChromaKey.tsx", "web/src/pages/livetv/onair/editor/ChromaKey.tsx"),
+    ("web/ChromaKey.test.tsx", "web/src/pages/livetv/onair/editor/ChromaKey.test.tsx"),
     ("web/SceneVideoView.tsx", "web/src/pages/livetv/onair/SceneVideoView.tsx"),
     ("web/FitPopover.tsx", "web/src/components/FitPopover.tsx"),
     ("web/FitPopover.test.ts", "web/src/components/FitPopover.test.ts"),

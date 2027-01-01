@@ -33,7 +33,11 @@ func (j renderJob) needsSplit() bool {
 
 func (j renderJob) split() (base scene.Document, overlay scene.Document, ok bool) {
 	if j.overVideo() {
-		return scene.SplitOverVideo(j.Doc)
+		behind := 0
+		if j.keyed() {
+			behind = scene.BehindVideo(j.Doc)
+		}
+		return scene.SplitOverVideo(j.Doc, behind)
 	}
 	return scene.SplitSlotLayers(j.Doc)
 }

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState, type RefObject } from "react";
-import { blends, type Layer, type SceneBindings } from "./scene-renderer";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import type { Chroma } from "./color-key";
+import { blends, type Layer, type Scene, type SceneBindings } from "./scene-renderer";
 
 const WIDTH = 960,
   HEIGHT = 540;
@@ -36,18 +37,23 @@ export function useSceneBackdrop(
   p: {
     layers: Layer[];
     active: boolean;
-    /** The video as it is shown: the element itself, or the canvas without its green. */
+    /** The video as it is shown: the element itself, or the canvas without its background colour. */
     source?: RefObject<HTMLVideoElement | HTMLCanvasElement | null>;
     video: RefObject<HTMLVideoElement | null>;
     fit: "cover" | "contain";
+    chroma?: Chroma;
     /** "checker", "black" or the address of the programme's picture. */
     behind: string;
+    /** The scene's layers that show through the video, and where they are drawn. */
+    under?: { canvas: RefObject<HTMLCanvasElement | null>; scene: Scene; time: number };
   },
 ): SceneBindings {
   const [backdrop, setBackdrop] = useState<ImageBitmap>();
   const mixes = useMemo(() => blends(p.layers), [p.layers]);
   const on = p.active && mixes && typeof OffscreenCanvas !== "undefined";
   const { source, video, fit, behind } = p;
+  const under = useRef(p.under);
+  under.current = p.under;
   useEffect(() => {
     if (!on) {
       setBackdrop(undefined);
@@ -58,8 +64,9 @@ export function useSceneBackdrop(
     if (!ctx) return;
     let frame = 0,
       drawn = -1,
-      // The green is removed in a frame of its own, so look once more after a change.
+      // The colour is removed in a frame of its own, so look once more after a change.
       again = 2,
+      before = under.current,
       picture: HTMLImageElement | undefined;
     if (behind !== "checker" && behind !== "black") {
       const image = new Image();
@@ -78,6 +85,10 @@ export function useSceneBackdrop(
       // While the video looks for another moment, the last picture stays.
       if (from && !ready && drawn >= 0) return;
       if (at !== drawn) again = 2;
+      const layers = under.current;
+      // These layers are drawn by another thread, which takes a little longer.
+      if (layers?.scene !== before?.scene || layers?.time !== before?.time) again = 8;
+      before = layers;
       if (!again) return;
       again--;
       drawn = at;
@@ -88,6 +99,7 @@ export function useSceneBackdrop(
       }
       if (picture)
         ctx.drawImage(picture, ...placed(picture.naturalWidth, picture.naturalHeight, "cover"));
+      if (layers?.canvas.current) ctx.drawImage(layers.canvas.current, 0, 0, WIDTH, HEIGHT);
       const width = v?.videoWidth ?? 0,
         height = v?.videoHeight ?? 0;
       if (ready && width && height) ctx.drawImage(from, ...placed(width, height, fit));
@@ -95,7 +107,7 @@ export function useSceneBackdrop(
     };
     draw();
     return () => cancelAnimationFrame(frame);
-  }, [on, source, video, fit, behind]);
+  }, [on, source, video, fit, behind, p.chroma?.color, p.chroma?.strength]);
   return useMemo(
     () => (on && backdrop ? { ...bindings, backdrop } : bindings),
     [on, backdrop, bindings],

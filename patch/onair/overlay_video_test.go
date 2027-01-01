@@ -5,23 +5,46 @@ import (
 	"testing"
 )
 
-// The switch in the editor survives saving, and a style without it is stored as before.
-func TestStremioGreenKeyIsSaved(t *testing.T) {
-	var v SceneVideo
-	if err := json.Unmarshal([]byte(`{"assetDigest":"a","mode":"background","fit":"cover","start":0,"keyGreen":true}`), &v); err != nil || !v.KeyGreen {
-		t.Fatalf("the switch was lost: %+v %v", v, err)
+// The colour chosen in the editor survives saving, and a style without it is
+// stored as before.
+func TestStremioColorKeyIsSaved(t *testing.T) {
+	video := func(extra string) SceneVideo {
+		t.Helper()
+		scene := map[string]any{}
+		raw := `{"id":"lt","role":"ident","name":"Card","video":{"assetDigest":"a","mode":"background","fit":"cover","start":0` + extra + `}}`
+		if err := json.Unmarshal([]byte(raw), &scene); err != nil {
+			t.Fatal(err)
+		}
+		repairKeyFields(scene["video"].(map[string]any))
+		stored, err := json.Marshal(scene["video"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var v SceneVideo
+		if err := json.Unmarshal(stored, &v); err != nil {
+			t.Fatalf("%s: %v", stored, err)
+		}
+		return v
 	}
-	document := map[string]any{"v": 1, "moment": "lowerthird", "duration": 8.0, "poster": 4.0, "layers": []any{map[string]any{"id": "a", "type": "rect", "x": 0.0, "y": 0.0, "w": 10.0, "h": 10.0, "fill": "#ffffff"}}}
-	scene := map[string]any{"id": "lt", "role": "lowerthird", "name": "Card", "enabled": true, "weight": 1, "sounds": []any{}, "document": document, "video": map[string]any{"assetDigest": "a", "mode": "background", "fit": "cover", "start": 0.0, "keyGreen": true}}
-	raw, err := json.Marshal(scene)
-	if err != nil {
-		t.Fatal(err)
+	for _, c := range []struct {
+		extra string
+		want  SceneVideo
+	}{
+		{``, SceneVideo{}},
+		{`,"keyGreen":true`, SceneVideo{KeyGreen: true}},
+		{`,"keyGreen":true,"keyColor":"#0047BB","keyStrength":70`, SceneVideo{KeyGreen: true, KeyColor: "#0047bb", KeyStrength: 70}},
+		{`,"keyGreen":true,"keyColor":"blue","keyStrength":900`, SceneVideo{KeyGreen: true, KeyStrength: 100}},
+		{`,"keyGreen":true,"keyColor":7,"keyStrength":-4`, SceneVideo{KeyGreen: true}},
+	} {
+		c.want.AssetDigest, c.want.Mode, c.want.Fit = "a", "background", "cover"
+		if got := video(c.extra); got != c.want || !got.validKey() {
+			t.Errorf("%q is stored as %+v", c.extra, got)
+		}
 	}
-	var sc StyleScene
-	if err := json.Unmarshal(raw, &sc); err != nil || sc.Video == nil || !sc.Video.KeyGreen {
-		t.Fatalf("the scene lost the switch: %+v %v", sc.Video, err)
+	if (SceneVideo{KeyColor: "red"}).validKey() || (SceneVideo{KeyStrength: 101}).validKey() {
+		t.Error("a wrong colour or strength is accepted")
 	}
 	if raw, _ := json.Marshal(SceneVideo{AssetDigest: "a"}); string(raw) != `{"assetDigest":"a","mode":"","fit":"","start":0}` {
-		t.Fatalf("stored as %s", raw)
+		t.Errorf("stored as %s", raw)
 	}
 }

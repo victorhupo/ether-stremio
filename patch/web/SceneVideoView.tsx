@@ -1,17 +1,69 @@
-import { useEffect, useRef, type CSSProperties, type RefObject } from "react";
-import { removeGreen } from "./green-key";
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { colorKey, type Chroma } from "./color-key";
+import {
+  loadSceneAssets,
+  releaseRenderer,
+  renderDocument,
+  type Scene,
+  type SceneBindings,
+} from "./scene-renderer";
 
 /** Stands for the programme behind a scene that is drawn over it. */
 export const programmeBackdrop: CSSProperties = {
   background: "repeating-conic-gradient(#3a404a 0% 25%, #2b3038 0% 50%) 0 0 / 5% 8.888%",
 };
 
-/** A scene's video, with its green areas transparent when `keyGreen` is set. */
+/** The layers that show through the transparent colour of a scene's video. */
+export function LayersBehindVideo({
+  canvas,
+  scene,
+  bindings,
+  time,
+}: {
+  canvas: RefObject<HTMLCanvasElement | null>;
+  scene: Scene;
+  bindings: SceneBindings;
+  time: number;
+}) {
+  const [loaded, setLoaded] = useState(bindings);
+  useEffect(() => {
+    let live = true;
+    void loadSceneAssets(scene, bindings)
+      .then((b) => {
+        if (live) setLoaded(b);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [scene, bindings]);
+  useEffect(() => {
+    const ctx = canvas.current?.getContext("2d");
+    if (ctx) renderDocument(ctx, scene, loaded, time);
+  }, [canvas, scene, loaded, time]);
+  useEffect(() => {
+    const ctx = canvas.current?.getContext("2d");
+    return () => {
+      if (ctx) releaseRenderer(ctx);
+    };
+  }, [canvas]);
+  return (
+    <canvas
+      ref={canvas}
+      width={960}
+      height={540}
+      aria-hidden
+      className="absolute inset-0 h-full w-full"
+    />
+  );
+}
+
+/** A scene's video, with the colour in `chroma` transparent. */
 export function SceneVideoView({
   videoRef,
   src,
   fit,
-  keyGreen = false,
+  chroma,
   keyed,
   muted,
   className = "",
@@ -20,8 +72,8 @@ export function SceneVideoView({
   videoRef: RefObject<HTMLVideoElement | null>;
   src: string;
   fit: "cover" | "contain";
-  keyGreen?: boolean;
-  /** Receives the canvas that shows the video without its green. */
+  chroma?: Chroma;
+  /** Receives the canvas that shows the video without that colour. */
   keyed?: RefObject<HTMLCanvasElement | null>;
   muted?: boolean;
   className?: string;
@@ -29,11 +81,14 @@ export function SceneVideoView({
 }) {
   const own = useRef<HTMLCanvasElement>(null);
   const canvas = keyed ?? own;
+  const color = chroma?.color,
+    strength = chroma?.strength;
   useEffect(() => {
     const video = videoRef.current,
       surface = canvas.current,
       ctx = surface?.getContext("2d", { willReadFrequently: true });
-    if (!keyGreen || !video || !surface || !ctx) return;
+    if (color === undefined || strength === undefined || !video || !surface || !ctx) return;
+    const remove = colorKey({ color, strength });
     let frame = 0,
       drawn = -1;
     const draw = () => {
@@ -47,13 +102,13 @@ export function SceneVideoView({
       ctx.clearRect(0, 0, width, height);
       ctx.drawImage(video, 0, 0, width, height);
       const picture = ctx.getImageData(0, 0, width, height);
-      removeGreen(picture.data);
+      remove(picture.data);
       ctx.putImageData(picture, 0, 0);
       drawn = video.currentTime;
     };
     draw();
     return () => cancelAnimationFrame(frame);
-  }, [keyGreen, src, videoRef, canvas]);
+  }, [color, strength, src, videoRef, canvas]);
   const place = `absolute inset-0 h-full w-full ${className}`;
   return (
     <>
@@ -62,11 +117,11 @@ export function SceneVideoView({
         src={src}
         muted={muted}
         playsInline
-        className={keyGreen ? `${place} invisible` : place}
+        className={chroma ? `${place} invisible` : place}
         style={{ objectFit: fit }}
         aria-label={label}
       />
-      {keyGreen ? <canvas ref={canvas} className={place} style={{ objectFit: fit }} /> : null}
+      {chroma ? <canvas ref={canvas} className={place} style={{ objectFit: fit }} /> : null}
     </>
   );
 }

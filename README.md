@@ -59,7 +59,9 @@ Com "Video transcoding" desligado, o Ether original recusa arquivos 1080p em um 
 
 Nos canais próprios, o guia e os gráficos mostram o nome da série como título, com a temporada e o nome do episódio ao lado, também no aviso do próximo programa. O Ether original mostra só o nome do episódio. Os canais já criados mudam sozinhos.
 
-A Tarja inferior toca no canal com as animações e o vídeo da cena; no Ether original, vira uma imagem parada e sem o vídeo. Ela aparece no começo e na metade de cada programa, durante o tempo definido na cena. As imagens são preparadas antes de cada exibição e saem da memória depois. Se não ficarem prontas a tempo, a tarja aparece parada, como antes. Em "Vídeo de fundo", numa cena Tarja inferior, "Remover o fundo verde" deixa o programa aparecer atrás do vídeo.
+A Tarja inferior toca no canal com as animações e o vídeo da cena; no Ether original, vira uma imagem parada e sem o vídeo. Ela aparece no começo e na metade de cada programa, durante o tempo definido na cena. As imagens são preparadas antes de cada exibição e saem da memória depois. Se não ficarem prontas a tempo, a tarja aparece parada, como antes. 
+
+O vídeo de uma cena pode perder uma cor de fundo (chroma key), em qualquer cena. Na cena, em vídeo, ligue "Remover uma cor de fundo", escolha a cor no seletor ou com o conta-gotas, clicando numa imagem do vídeo, e ajuste a intensidade: mais alta tira também sombras e cores parecidas. Sem escolher, a cor é verde, com intensidade 50%. Branco, preto e cinza também servem. Na Tarja inferior, onde estava a cor aparece o programa. Nas outras cenas, que ocupam a tela toda, aparece o fundo da cena: as camadas de baixo que cobrem a tela inteira, como uma cor, uma imagem ou a arte do próximo programa; as outras ficam na frente do vídeo. Sem nenhuma, o fundo é preto. O Logo de canto é uma imagem parada no canal, por isso não mostra vídeo. Uma cena com a arte do programa atrás do vídeo é preparada de novo para cada programa.
 
 No editor de estilos, o vídeo de fundo fica atrás dos textos e continua visível em "Reproduzir cena" e na sequência. Os menus dessa área não saem mais da janela.
 
@@ -69,7 +71,7 @@ Nos vínculos de dados há também o programa depois do próximo: título, horá
 
 Uma fonte enviada por você aparece nos textos do editor; no Ether original, a tela mostrava Noto Sans no lugar dela. No canal, se faltar uma letra na fonte, só essa letra usa Noto Sans, e não o texto inteiro.
 
-No editor, os textos são blocos: as alças mudam o tamanho do bloco, e a letra aumenta ou diminui para caber nele em uma linha, seja qual for o título. A altura do bloco é o maior tamanho da letra. Para um texto longo, "Linhas máx." deixa o bloco quebrar em mais linhas. No Ether original, as alças esticam o texto do momento, e um título maior passa do limite. Um texto antigo vira bloco quando você puxa uma alça, muda a largura ou a altura, ou escolhe "Bloco de texto" em "Ajuste". O Ether original não abre um estilo que tenha blocos.
+No editor, os textos são blocos: as alças mudam o tamanho do bloco, e a letra aumenta ou diminui para caber nele em uma linha, seja qual for o título. A altura do bloco é o maior tamanho da letra. Para um texto longo, ligue "Quebrar linha": o bloco usa até três linhas quando a letra fica maior assim, e "Linhas máx." muda esse limite. No Ether original, as alças esticam o texto do momento, e um título maior passa do limite. Um texto antigo vira bloco quando você puxa uma alça, muda a largura ou a altura, ou escolhe "Bloco de texto" em "Ajuste". O Ether original não abre um estilo que tenha blocos.
 
 Uma imagem entra inteira no editor, com as proporções dela, e as alças aumentam ou diminuem a caixa junto com a imagem. No Ether original, a caixa tem sempre 400×200 e corta o resto. Uma imagem antiga deixa de ser cortada quando você puxa uma alça ou escolhe "Conter" em "Ajuste". "Preencher" continua preenchendo a caixa e cortando a sobra.
 

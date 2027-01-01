@@ -9,10 +9,10 @@ import (
 // OverlayVideo is the video of a scene that is drawn over a programme.
 type OverlayVideo struct {
 	FFmpeg, Path string
-	Fit          string  // "cover" or "contain"
-	Start        float64 // seconds into the file
-	KeyGreen     bool    // green areas are transparent
-	Replace      bool    // the video is shown without the scene's layers
+	Fit          string    // "cover" or "contain"
+	Start        float64   // seconds into the file
+	Key          *ColorKey // the colour that is transparent, if any
+	Replace      bool      // the video is shown without the scene's layers
 }
 
 // OverlayVideo returns the video of the scene that Overlay returns for r.
@@ -33,5 +33,5 @@ func (s *Service) OverlayVideo(ctx context.Context, r core.ClipRequest) (Overlay
 	if err != nil {
 		return OverlayVideo{}, false
 	}
-	return OverlayVideo{FFmpeg: s.o.FFmpeg(), Path: path, Fit: v.Fit, Start: v.Start, KeyGreen: v.KeyGreen, Replace: v.Mode == "replace"}, true
+	return OverlayVideo{FFmpeg: s.o.FFmpeg(), Path: path, Fit: v.Fit, Start: v.Start, Key: v.key(), Replace: v.Mode == "replace"}, true
 }

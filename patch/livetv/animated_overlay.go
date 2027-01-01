@@ -1,22 +1,17 @@
 package livetv
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"image"
 	"image/draw"
-	"io"
 	"log/slog"
 	"math"
 	"slices"
-	"strconv"
 	"sync"
 	"time"
 
 	"github.com/braedonsaunders/ether/internal/core"
-	"github.com/braedonsaunders/ether/internal/mediaproc"
 	"github.com/braedonsaunders/ether/internal/onair"
 	"github.com/braedonsaunders/ether/internal/onair/raster"
 	"github.com/braedonsaunders/ether/internal/onair/scene"
@@ -268,13 +263,13 @@ func (m *animatedOverlay) film(ctx context.Context, mixes bool) (overlayReel, er
 		den *= 2
 	}
 	fps := float64(num) / float64(den)
-	var video *overlayFrames
+	var video *onair.VideoFrames
 	if m.video != nil {
 		var err error
-		if video, err = openOverlayFrames(ctx, *m.video, m.format, num, den, m.span); err != nil {
+		if video, err = m.video.Frames(ctx, m.format.Width, m.format.Height, num, den, m.span); err != nil {
 			return overlayReel{}, err
 		}
-		defer video.close()
+		defer video.Close()
 	}
 	layers := raster.NewSequence(m.doc, m.bindings, m.format.Width, m.format.Height)
 	canvas := image.NewRGBA(image.Rect(0, 0, m.format.Width, m.format.Height))
@@ -292,7 +287,7 @@ func (m *animatedOverlay) film(ctx context.Context, mixes bool) (overlayReel, er
 			return overlayReel{}, ctx.Err()
 		}
 		if video != nil {
-			fresh, err := video.next()
+			fresh, err := video.Next()
 			if err != nil {
 				return overlayReel{}, err
 			}
@@ -306,7 +301,7 @@ func (m *animatedOverlay) film(ctx context.Context, mixes bool) (overlayReel, er
 			if moved || !layers.Same(drawnAt, at) {
 				var behind *image.RGBA
 				if video != nil {
-					video.draw(canvas)
+					video.Draw(canvas)
 					behind = canvas
 				}
 				picture, err := mixer.picture(at, behind, m.format, previous)
@@ -319,7 +314,7 @@ func (m *animatedOverlay) film(ctx context.Context, mixes bool) (overlayReel, er
 		} else if plate := m.plate(layers, at); moved || plate != previousPlate {
 			picture := plate
 			if video != nil {
-				video.draw(canvas)
+				video.Draw(canvas)
 				if plate != nil {
 					draw.Draw(canvas, canvas.Rect, plate, plate.Rect.Min, draw.Over)
 				}
@@ -373,77 +368,4 @@ func cropOverlay(picture *image.RGBA, f transcode.RawFormat) *videoOverlay {
 		return nil
 	}
 	return compactOverlay(picture.SubImage(image.Rect(minX, minY, maxX, maxY)).(*image.RGBA), f)
-}
-
-// overlayFrames reads a scene's video at the size and rate of the channel.
-// After its end it keeps the last picture.
-type overlayFrames struct {
-	cmd           *mediaproc.Cmd
-	out           io.ReadCloser
-	problems      *bytes.Buffer
-	green         bool
-	frame, spare  []byte
-	started, done bool
-}
-
-func overlayFrameArgs(video onair.OverlayVideo, f transcode.RawFormat, num, den int, span time.Duration) []string {
-	args := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-threads", "2"}
-	if video.Start > 0 {
-		args = append(args, "-ss", strconv.FormatFloat(video.Start, 'f', 6, 64))
-	}
-	fit := fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,format=rgba", f.Width, f.Height, f.Width, f.Height)
-	if video.Fit == "contain" {
-		fit = fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease,format=rgba,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:color=black@0", f.Width, f.Height, f.Width, f.Height)
-	}
-	return append(args, "-i", video.Path, "-map", "0:v:0", "-an", "-sn", "-dn",
-		"-t", strconv.FormatFloat(span.Seconds(), 'f', 3, 64),
-		"-vf", fmt.Sprintf("setpts=PTS-STARTPTS,fps=%d/%d,%s", num, den, fit),
-		"-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1")
-}
-
-func openOverlayFrames(ctx context.Context, video onair.OverlayVideo, f transcode.RawFormat, num, den int, span time.Duration) (*overlayFrames, error) {
-	cmd := mediaproc.CommandContext(ctx, overlayTimeout, video.FFmpeg, overlayFrameArgs(video, f, num, den, span)...)
-	out, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
-	v := &overlayFrames{cmd: cmd, out: out, problems: &bytes.Buffer{}, green: video.KeyGreen, frame: make([]byte, 4*f.Width*f.Height), spare: make([]byte, 4*f.Width*f.Height)}
-	cmd.Stderr = v.problems
-	if err := cmd.Start(); err != nil {
-		_ = out.Close()
-		return nil, err
-	}
-	return v, nil
-}
-
-func (v *overlayFrames) close() {
-	v.cmd.Abort()
-	_ = v.out.Close()
-}
-
-// next moves on by one picture and reports whether it differs from the last.
-func (v *overlayFrames) next() (bool, error) {
-	if v.done {
-		return false, nil
-	}
-	if _, err := io.ReadFull(v.out, v.spare); err != nil {
-		v.done = true
-		if !v.started {
-			_ = v.cmd.Wait()
-			return false, fmt.Errorf("read scene video: %w: %s", err, bytes.TrimSpace(v.problems.Bytes()))
-		}
-		return false, nil
-	}
-	fresh := !v.started || !bytes.Equal(v.frame, v.spare)
-	v.frame, v.spare, v.started = v.spare, v.frame, true
-	return fresh, nil
-}
-
-// draw replaces the whole canvas with the current picture.
-func (v *overlayFrames) draw(canvas *image.RGBA) {
-	if v.green {
-		keyGreen(canvas.Pix, v.frame)
-		return
-	}
-	draw.Draw(canvas, canvas.Rect, &image.NRGBA{Pix: v.frame, Stride: canvas.Stride, Rect: canvas.Rect}, image.Point{}, draw.Src)
 }

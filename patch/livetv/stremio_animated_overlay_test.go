@@ -15,25 +15,6 @@ import (
 	"github.com/braedonsaunders/ether/internal/transcode"
 )
 
-// The same pictures as in web/src/pages/livetv/onair/green-key.test.ts.
-func TestStremioGreenKey(t *testing.T) {
-	for name, c := range map[string]struct{ in, want [4]byte }{
-		"screen":        {[4]byte{0, 177, 64, 255}, [4]byte{0, 0, 0, 0}},
-		"pure green":    {[4]byte{0, 255, 0, 255}, [4]byte{0, 0, 0, 0}},
-		"white":         {[4]byte{255, 255, 255, 255}, [4]byte{255, 255, 255, 255}},
-		"black noise":   {[4]byte{0, 12, 2, 255}, [4]byte{0, 12, 2, 255}},
-		"yellow":        {[4]byte{255, 255, 0, 255}, [4]byte{255, 255, 0, 255}},
-		"cyan":          {[4]byte{0, 200, 220, 255}, [4]byte{0, 200, 220, 255}},
-		"edge of white": {[4]byte{160, 255, 160, 255}, [4]byte{103, 121, 103, 165}},
-	} {
-		got := make([]byte, 4)
-		keyGreen(got, c.in[:])
-		if !bytes.Equal(got, c.want[:]) {
-			t.Errorf("%s: %v became %v, want %v", name, c.in, got, c.want)
-		}
-	}
-}
-
 type animatedGraphics struct {
 	overlayAlwaysGraphics
 	doc   scene.Document
@@ -88,7 +69,7 @@ func TestStremioLowerThirdPlaysOverTheProgramme(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 12, 29, 20, 0, 0, 0, time.UTC)
-	graphics := animatedGraphics{doc: doc, video: &onair.OverlayVideo{FFmpeg: ffmpeg, Path: path, Fit: "cover", KeyGreen: true}}
+	graphics := animatedGraphics{doc: doc, video: &onair.OverlayVideo{FFmpeg: ffmpeg, Path: path, Fit: "cover", Key: onair.NewColorKey("", 0)}}
 	s := testService(t, Options{Graphics: graphics, Now: func() time.Time { return now }})
 	c := testChannel()
 	c.Look = &ChannelLook{LookID: "clean", Overlays: "always"}
