@@ -30,6 +30,7 @@ DRAWER = "web/src/pages/livetv/onair/scene-renderer.ts"
 TEXT = "internal/onair/raster/text.go"
 RASTER = "internal/onair/raster/raster.go"
 MOMENTS = "internal/onair/live_render.go"
+ENCODE = "internal/onair/encode/encode.go"
 SCENES = "internal/onair/service.go"
 SLOTS = "internal/onair/scene/slots.go"
 SPLIT = "internal/onair/scene/split.go"
@@ -1524,6 +1525,13 @@ export const unseen = (l: Layer, t: number) =>
                 }
                 if (slot.endsWith(".clip")) {
 '''),
+    # O arquivo de uma cena também tem de 4 a 30 segundos, de 1 em 1.
+    (ENCODE, "\t// MaxSeconds is 28 for look moments;", "\t// MaxSeconds is 30 for look moments;"),
+    (ENCODE, "\t\tlimit = 28\n", "\t\tlimit = 30\n"),
+    (ENCODE, "n > 0 && n%120 == 0 && n <= limit*30", "n > 0 && n%30 == 0 && n <= limit*30"),
+    (ENCODE, "if n <= 0 || fps != 30 || n%120 != 0 || n > limit*30 {", "if n <= 0 || fps != 30 || n%30 != 0 || n > limit*30 {"),
+    (ENCODE, 'return nil, fmt.Errorf("master requires 30 fps, 4-second multiples, within', 'return nil, fmt.Errorf("master requires 30 fps, whole seconds, within'),
+    (MOMENTS, "masterFrames%120 == 0", "masterFrames%30 == 0"),
 ]
 COPIES = [
     ("onair/background_sound.go", "internal/onair/background_sound.go"),
@@ -1608,6 +1616,7 @@ COPIES = [
     ("web/SceneVideoView.tsx", "web/src/pages/livetv/onair/SceneVideoView.tsx"),
     ("web/FitPopover.tsx", "web/src/components/FitPopover.tsx"),
     ("web/FitPopover.test.ts", "web/src/components/FitPopover.test.ts"),
+    ("onair/stremio_scene_file_test.go", "internal/onair/stremio_scene_file_test.go"),
     ("livetv/series_name.go", "internal/livetv/series_name.go"),
     ("livetv/series_name_test.go", "internal/livetv/series_name_test.go"),
     ("livetv/stremio_channel_limit_test.go", "internal/livetv/stremio_channel_limit_test.go"),
