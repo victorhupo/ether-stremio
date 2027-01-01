@@ -86,6 +86,9 @@ func TestStremioSceneWithItsOwnLengthMoves(t *testing.T) {
 			doc.Layers = videoLayerJob(digest).Doc.Layers
 		}
 	}
+	role := look.Roles["upnext"]
+	role.Duration = 10
+	look.Roles["upnext"] = role
 	if look, err = s.SaveLook(t.Context(), look); err != nil {
 		t.Fatal(err)
 	}
