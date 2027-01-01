@@ -156,7 +156,7 @@ func TestStremioProgrammeClipIsCut(t *testing.T) {
 	}
 	const size = "s=320x180:r=10:"
 	// Dark until 34 s, blue until 60 s and then green, always with something moving.
-	opens := film("opens", "color=black:"+size+"d=34[a];color=blue:"+size+"d=26[b];color=green:"+size+"d=40[c];[a][b][c]concat=n=3[v];[v]drawbox=x='mod(n*9,300)':y=80:w=20:h=20:color=white:t=fill")
+	opens := film("opens", "color=black:"+size+"d=34[a];color=blue:"+size+"d=26[b];color=green:"+size+"d=40[c];[a][b][c]concat=n=3[v];color=white:s=20x20:r=10:d=100[w];[v][w]overlay=x='mod(n*9,300)':y=80")
 	dark := film("dark", "color=black:"+size+"d=100")
 	key := core.MovieKey(7)
 
