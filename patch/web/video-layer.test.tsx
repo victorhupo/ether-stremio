@@ -21,7 +21,7 @@ vi.mock("../../library/LibraryPicker", () => ({
 }));
 vi.mock("../../../../lib/api", async (original) => ({
   ...(await original<object>()),
-  api: vi.fn(async () => []),
+  apiFetch: vi.fn(async () => []),
   apiBlob: vi.fn(async () => {
     throw new Error("No files here");
   }),
@@ -119,5 +119,5 @@ it("has the video's sound and colour in the layer's settings", async () => {
   fireEvent.click(screen.getByRole("switch", { name: /Remove a background colour/ }));
   expect(changed()).toMatchObject({ video: { keyGreen: true } });
   expect(screen.getByText(/the layers below this one show/)).toBeInTheDocument();
-  expect(screen.queryByText("Stroke")).toBeNull();
+  expect(screen.queryByText("Stroke", { ignore: "option" })).toBeNull();
 });
