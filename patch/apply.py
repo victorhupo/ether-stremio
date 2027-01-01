@@ -66,6 +66,9 @@ LIBRARY = "web/src/pages/livetv/library/Library.tsx"
 LOOKTAB = "web/src/pages/livetv/onair/LookTab.tsx"
 PORTUGUESE = "web/src/i18n/locales/pt-BR.json"
 PODS = "internal/livetv/pods.go"
+COPIESOF = "internal/livetv/programme_source.go"
+CLOCK = "internal/livetv/broadcast.go"
+BREAKSOFF = "internal/livetv/programme_source_test.go"
 RULES = "web/src/pages/livetv/onair/editor/studio-validation.ts"
 MOCK = "web/src/mock/onair.ts"
 CORPUS = "internal/onair/testdata/studio-validation.json"
@@ -1464,6 +1467,14 @@ export function clipArtwork(l: Layer, bindings: SceneBindings): Layer {
     (DRAFTS, 'expected snapped duration 8 and', 'expected duration 6 and'),
     (DRAFTS, 'repaired.Scenes[1].Document.Duration != 28 ||', 'repaired.Scenes[1].Document.Duration != 30 ||'),
     (DRAFTS, 'expected lowerthird clamped to 28s', 'expected lowerthird clamped to 30s'),
+    # Um arquivo que engasga é aberto de novo antes de ser trocado por outro.
+    (PLAN, "\treopenedAt    time.Time // when a failed 4K copy", "\tsameAgain     time.Time // when a copy that had played was last opened again\n\treopenedAt    time.Time // when a failed 4K copy"),
+    (PLAN, "\t\t\t\tif !state.playingSince.IsZero() && p.s.o.Now().Sub(state.playingSince) >= programmePlayedWell {\n", "\t\t\t\tagain := state.playsAgain(err, p.s.o.Now())\n\t\t\t\tif !state.playingSince.IsZero() && p.s.o.Now().Sub(state.playingSince) >= programmePlayedWell {\n"),
+    (PLAN, "\t\t\t\t\tstate.excluded[state.key] = append(state.excluded[state.key], state.release)\n", "\t\t\t\t\tif !again {\n\t\t\t\t\t\tstate.excluded[state.key] = append(state.excluded[state.key], state.release)\n\t\t\t\t\t}\n"),
+    (COPIESOF, "\tresult.decoder, first, result.err = p.startProgrammeDecoder(ctx, life, transcode.DecoderRequest{", "\trequest := transcode.DecoderRequest{"),
+    (COPIESOF, "DecodeOwner: group})\n\tif result.err != nil {\n\t\treturn\n\t}\n\tresult.decoder = &primedProgrammeDecoder{", "DecodeOwner: group}\n\tresult.decoder, first, result.err = p.startProgrammeDecoder(ctx, life, request)\n\tif result.err != nil {\n\t\treturn\n\t}\n\t// The guessed tracks of a file that isn't measured yet have only one audio.\n\tif audio, known := p.measuredAudioTrack(ctx, ps.ID, info, candidate.Item.Key); known && audio != request.AudioIndex {\n\t\tfirst.ReleaseVideo()\n\t\tresult.decoder.Close()\n\t\trequest.AudioIndex = audio\n\t\tif result.decoder, first, result.err = p.startProgrammeDecoder(ctx, life, request); result.err != nil {\n\t\t\treturn\n\t\t}\n\t}\n\tresult.decoder = &primedProgrammeDecoder{"),
+    (CLOCK, '\tb.logger.Debug("broadcast input abandoned",', '\tb.logger.Log(b.ctx, abandonedLevel(p, now), "broadcast input abandoned",'),
+    (BREAKSOFF, 'if fmt.Sprint(offsets) != "[0s 10m0s]" || len(pb.caps[1].BroadcastExclude) != 1 {', 'if fmt.Sprint(offsets) != "[0s 10m0s]" || len(pb.caps[1].BroadcastExclude) != 0 {'),
 ]
 COPIES = [
     ("onair/background_sound.go", "internal/onair/background_sound.go"),
@@ -1481,6 +1492,8 @@ COPIES = [
     ("web/NarratorVoices.tsx", "web/src/pages/livetv/library/NarratorVoices.tsx"),
     ("livetv/stremio_narration_test.go", "internal/livetv/stremio_narration_test.go"),
     ("livetv/stremio_scene_length_test.go", "internal/livetv/stremio_scene_length_test.go"),
+    ("livetv/same_copy.go", "internal/livetv/same_copy.go"),
+    ("livetv/stremio_same_copy_test.go", "internal/livetv/stremio_same_copy_test.go"),
     ("web/scene-length.test.tsx", "web/src/pages/livetv/onair/scene-length.test.tsx"),
     ("onair/overlay_video.go", "internal/onair/overlay_video.go"),
     ("onair/overlay_video_test.go", "internal/onair/overlay_video_test.go"),
