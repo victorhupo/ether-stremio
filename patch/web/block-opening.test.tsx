@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import type { Block, Channel } from "./model";
@@ -67,32 +67,35 @@ function edit(
   };
 }
 
+/** Opens the list once the Library has answered. AppKit's select is a button. */
+async function openList() {
+  await waitFor(() => expect(document.querySelector(`option[value="${second}"]`)).not.toBeNull());
+  const select = screen.getByRole("button", { name: "Block opening" });
+  fireEvent.click(select);
+  await screen.findByRole("option", { name: "Morning (0:30)" });
+  return select;
+}
+
 it("chooses a Library video as the block's opening", async () => {
   const apply = edit({});
-  expect(await screen.findByRole("option", { name: "Morning (0:30)" })).toBeInTheDocument();
-  expect(screen.getByRole("option", { name: "Night (0:09)" })).toBeInTheDocument();
+  expect(await openList()).toHaveTextContent("None");
   expect(screen.queryByRole("option", { name: /Logo|Coming/ })).toBeNull();
-  const select = screen.getByRole("combobox", { name: "Block opening" });
-  expect(select).toHaveValue("");
-  fireEvent.change(select, { target: { value: second } });
+  fireEvent.click(screen.getByRole("option", { name: "Night (0:09)" }));
   expect(apply()).toEqual({ digest: second });
 });
 
 it("keeps and removes the block's opening", async () => {
   const apply = edit({ opening: { digest: first, durationMs: 30000 } });
-  const select = await screen.findByRole("combobox", { name: "Block opening" });
-  expect(select).toHaveValue(first);
-  await screen.findByRole("option", { name: "Morning (0:30)" });
+  expect(await openList()).toHaveTextContent("Morning (0:30)");
   expect(screen.queryByRole("option", { name: "Chosen video" })).toBeNull();
-  expect(select).toHaveValue(first);
-  fireEvent.change(select, { target: { value: "" } });
+  fireEvent.click(screen.getByRole("option", { name: "None" }));
   expect(apply()).toBeUndefined();
 });
 
 it("has no opening for a pinned slot", async () => {
   edit({}, { pinId: "p1" });
   expect(await screen.findByRole("button", { name: "Apply" })).toBeInTheDocument();
-  expect(screen.queryByRole("combobox", { name: "Block opening" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Block opening" })).toBeNull();
 });
 
 it("shows the opening in the timeline", () => {
