@@ -1,4 +1,5 @@
 import {
+  clipSlot,
   evaluate,
   loadSceneAssets,
   movieKey,
@@ -96,6 +97,7 @@ export async function loadImageSize(
   b: SceneBindings,
 ): Promise<SceneBindings["assets"]> {
   if (l.type !== "video") return (await loadSceneAssets({ ...doc, layers: [l] }, b)).assets;
+  if (clipSlot(l)) return {};
   const { w, h } = await libraryVideoSize(String(l.src ?? ""));
   return { [movieKey(l.id)]: { width: w, height: h } as unknown as CanvasImageSource };
 }

@@ -83,6 +83,16 @@ No Ether original, o vídeo de fundo de uma cena sai sempre mudo. Aqui ele ganha
 
 Nas cenas de tela cheia, um vídeo inserido pelo botão "Vídeo" vira uma camada: aparece na lista de camadas, muda de tamanho e de lugar como uma imagem, e o que fica abaixo dele (imagens, textos, o pôster ou a arte do programa) aparece atrás. Com a camada selecionada, o painel direito tem o encaixe, o ponto de início, o som e a cor a remover. Um vídeo que já era o fundo da cena continua como estava e ganha o botão "Transformar em camada". Cabem até 4 vídeos por cena. Cenas com vídeo em camada são preparadas em 720p, ou em 360p se o servidor demorar demais. A Tarja inferior continua com o vídeo de fundo.
 
+## Trecho do programa
+
+Em **Dados ao vivo**, nas cenas de tela cheia, há uma camada com um trecho em vídeo do programa atual, do próximo ou do que vem depois do próximo. Ela muda de tamanho, de lugar e de ordem como qualquer outra. O trecho não tem som e dura o que a camada ocupa na linha do tempo, até 30 segundos; só esse pedaço do arquivo é baixado, a cerca de 30% do programa (ou em outro ponto, se ali a imagem estiver escura ou parada).
+
+- **Episódio:** tenta o próprio episódio, depois outro da mesma temporada, depois outro da mesma série.
+- **Filme:** só o próprio filme.
+- **Sem trecho:** aparece o pôster ou o plano de fundo, como estiver escolhido no painel direito. Se um dos dois faltar, entra o outro.
+
+Os trechos são preparados até 1 hora antes, um por vez, só para canais que alguém está assistindo, e guardados por 3 dias. O que não fica pronto 3 minutos antes da cena fica para a próxima vez. No editor aparece a imagem no lugar do trecho.
+
 ## Narrador
 
 Uma voz clonada anuncia os programas nas cenas de tela cheia ("Agora, {programa atual}. Depois, {próximo programa}."). A voz é criada em **Live TV → Biblioteca → Narrador**, com uma gravação curta e o texto dela; a frase, o modo de fala e o botão de testar, com a porcentagem, ficam nas configurações da cena, no painel direito da aba Design (sem nenhuma camada selecionada). Cada frase é gerada minutos antes de ir ao ar, só para canais que alguém está assistindo. Se não ficar pronta a tempo, a cena passa sem voz.

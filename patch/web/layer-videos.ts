@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiBlob } from "../../../lib/api";
 import { DEFAULT_KEY_COLOR, DEFAULT_KEY_STRENGTH, colorKey, syncVideo } from "./color-key";
-import { movieKey, type Layer, type Scene, type SceneBindings } from "./scene-renderer";
+import { clipSlot, movieKey, type Layer, type Scene, type SceneBindings } from "./scene-renderer";
 
 /** A layer that shows a video, and the seconds of the scene that it is shown. */
 export type LayerVideo = { layer: Layer; digest: string; from: number; to: number };
 
-/** The scene's visible video layers, also the ones in groups. */
+/** The scene's visible layers with a Library video, also the ones in groups. */
 export function layerVideos(doc: Scene): LayerVideo[] {
   const found: LayerVideo[] = [];
   const visit = (layers: Layer[], start: number, end: number) => {
@@ -14,7 +14,7 @@ export function layerVideos(doc: Scene): LayerVideo[] {
       const from = Math.max(start, layer.start ?? 0),
         to = layer.end ? Math.min(end, layer.end) : end;
       if (layer.hidden || to <= from) continue;
-      if (layer.type === "video" && typeof layer.src === "string")
+      if (layer.type === "video" && typeof layer.src === "string" && !clipSlot(layer))
         found.push({ layer, digest: layer.src, from, to });
       visit(layer.layers ?? [], from, to);
     }
