@@ -1,0 +1,103 @@
+name: Gerar o serviço de voz
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["voz/**", ".github/workflows/voz.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voz
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/ether-stremio
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: voz/go.mod
+          cache: false
+      - working-directory: voz
+        run: |
+          set -euo pipefail
+          out=$(gofmt -l .)
+          [ -z "$out" ] || { gofmt -d .; exit 1; }
+          go vet ./...
+          go test -race -count=3 ./...
+
+  imagem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Montar a imagem
+        run: |
+          docker build \
+            --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.licenses="GPL-3.0 AND MIT" \
+            -t "$IMAGE:voz-$GITHUB_SHA" voz
+      - name: Conferir os modos de fala
+        run: |
+          set -euo pipefail
+          for modo in $(grep -oP '^\t"\K[a-z]+(?=": +\{)' voz/speak.go); do
+            docker run --rm --entrypoint test "$IMAGE:voz-$GITHUB_SHA" -s "presets/steer/emotion/ryan_$modo.qlsteer" || { echo "Falta $modo"; exit 1; }
+            echo "$modo"
+          done | tee modos.txt
+          [ "$(wc -l < modos.txt)" = 13 ]
+      # Com a voz de exemplo do próprio motor, nas mesmas condições do servidor.
+      - name: Baixar o modelo e gerar frases de verdade
+        run: |
+          set -euo pipefail
+          df -h / | tail -1
+          motor=$(sed -n 's/^ARG MOTOR=//p' voz/Dockerfile)
+          curl -fsSL -o exemplo.wav "https://raw.githubusercontent.com/gabriele-mastrapasqua/qwen3-tts/$motor/samples/clone_italian_06b.wav"
+          docker run -d --name voz --cpus 4 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp \
+            -v modelo:/modelo -p 127.0.0.1:8090:8090 "$IMAGE:voz-$GITHUB_SHA" >/dev/null
+          for _ in $(seq 1 180); do
+            estado=$(curl -fsS http://127.0.0.1:8090/health || true)
+            case "$estado" in *'"ready"'*) break;; esac
+            sleep 5
+          done
+          echo "$estado"
+          falar() { python3 voz/conferir.py exemplo.wav "Buongiorno a tutti, questa e una dimostrazione della clonazione vocale." "$@" || { docker logs --tail 40 voz; exit 1; }; }
+          falar "Agora, Grachi. Depois, As Visões da Raven." joy alegria.wav
+          falar "A seguir, Grachi." neutral neutro.wav
+          docker inspect -f '{{.State.Health.Status}}' voz
+          docker restart voz >/dev/null
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8090/health | grep '"ready"' && exit 0; sleep 1; done
+          echo "O modelo não ficou guardado."; exit 1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - run: docker push --quiet "$IMAGE:voz-$GITHUB_SHA"
+
+  publicar:
+    needs: [testes, imagem]
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - run: docker buildx imagetools create -t "$IMAGE:voz" "$IMAGE:voz-$GITHUB_SHA"
