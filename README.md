@@ -91,6 +91,8 @@ A abertura aparece na linha do tempo da programação, mas não no guia. Se um h
 
 Nas cenas de tela cheia, um vídeo inserido pelo botão "Vídeo" vira uma camada: aparece na lista de camadas, muda de tamanho e de lugar como uma imagem, e o que fica abaixo dele (imagens, textos, o pôster ou a arte do programa) aparece atrás. Com a camada selecionada, o painel direito tem o encaixe, o ponto de início, o som e a cor a remover. Um vídeo que já era o fundo da cena continua como estava e ganha o botão "Transformar em camada". Cabem até 4 vídeos por cena. Cenas com vídeo em camada são preparadas em 720p, ou em 360p se o servidor demorar demais. A Tarja inferior continua com o vídeo de fundo.
 
+Um vídeo WebM (VP9 ou VP8) com transparência não precisa de chroma: numa camada, o que está abaixo aparece atrás dele; na Tarja inferior, aparece o programa. Ele continua transparente quando você corta um pedaço na Biblioteca. Como fundo de uma cena de tela cheia, a transparência não vale; use "Transformar em camada". O limite é de 32 MB por arquivo, e um MOV com transparência não aparece no editor.
+
 ## Trecho do programa
 
 Em **Dados ao vivo**, nas cenas de tela cheia, há uma camada com um trecho em vídeo do programa atual, do próximo ou do que vem depois do próximo. Ela muda de tamanho, de lugar e de ordem como qualquer outra. O trecho não tem som e dura o que a camada ocupa na linha do tempo, até 30 segundos; só esse pedaço do arquivo é baixado, a cerca de 30% do programa (ou em outro ponto, se ali a imagem estiver escura ou parada).

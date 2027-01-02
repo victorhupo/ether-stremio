@@ -57,3 +57,26 @@ it("takes the colour from the video and changes the strength", () => {
   expect(onChange).toHaveBeenLastCalledWith({ keyColor: "#0047bb" });
   expect(screen.queryByRole("img", { name: "Video picture 1" })).toBeNull();
 });
+
+it("says that a transparent video needs no colour removed", () => {
+  const note = "A WebM video with transparency doesn't need this.";
+  const shown = (role: string, layer: boolean, keyGreen?: boolean) => {
+    const { unmount } = render(
+      <ChromaKey
+        role={role}
+        video={{ keyGreen }}
+        frames={[]}
+        onChange={() => {}}
+        layer={layer}
+      />,
+    );
+    const found = !!screen.queryByText(note);
+    unmount();
+    return found;
+  };
+  expect(shown("upnext", true)).toBe(true);
+  expect(shown("lowerthird", false)).toBe(true);
+  expect(shown("upnext", true, true)).toBe(false);
+  // Behind a full-screen scene, the video hides what it is over.
+  expect(shown("upnext", false)).toBe(false);
+});

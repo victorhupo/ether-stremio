@@ -123,6 +123,8 @@ export function ChromaKey({
             />
           </label>
         </>
+      ) : layer || overProgramme ? (
+        note(t("A WebM video with transparency doesn't need this."))
       ) : null}
       {note(
         layer

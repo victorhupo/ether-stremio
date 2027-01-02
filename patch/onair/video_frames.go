@@ -28,6 +28,7 @@ type VideoFrames struct {
 
 func (v OverlayVideo) frameArgs(width, height, num, den int, span time.Duration) []string {
 	args := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-threads", "2"}
+	args = append(args, clearVideoDecoder(v.Path)...)
 	if v.Start > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(v.Start, 'f', 6, 64))
 	}

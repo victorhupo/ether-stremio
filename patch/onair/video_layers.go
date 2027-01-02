@@ -363,6 +363,7 @@ func (l *movieLayer) open(ctx context.Context, ffmpeg string, start, span float6
 	h := max(2, min(float64(width)*9/16, math.Ceil(l.Height*pixels)))
 	shrink := fmt.Sprintf("min(1,max(%g/(iw*sar),%g/ih))", w, h)
 	args := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-threads", "2"}
+	args = append(args, clearVideoDecoder(l.path)...)
 	if start > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 6, 64))
 	}

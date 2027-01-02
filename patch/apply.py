@@ -364,6 +364,7 @@ EDITS = [
         '  "m_1e308d142433f0": "A lista de pronúncias está grande demais.",\n'
         '  "m_168119ff9d6e1c": "Escolha uma voz.",\n'
         '  "m_07423440384944": "Escreva o que o narrador diz.",\n'
+        '  "m_1bcbaf7f8f9f16": "Um vídeo WebM com transparência não precisa disto.",\n'
         '  "m_1bf08aa6e8e056": "Abertura do bloco",\n'
         '  "m_0984c8b95c5934": "Envie antes um vídeo de até 30 segundos para a Biblioteca.",\n'
         '  "m_1fe3bd8077a68e": "Toca com o som do vídeo quando o bloco começa. O primeiro episódio vem logo depois.",\n'
@@ -1567,6 +1568,10 @@ export const unseen = (l: Layer, t: number) =>
     (ASSETS, '\tif index {\n\t\treturn "livetv_channel_assets", nil\n', '\tif index && store.DialectOf(s.db) != store.Postgres {\n\t\treturn openingRefs, nil\n\t}\n\tif index {\n\t\treturn "livetv_channel_assets", nil\n'),
     (REPLACE, 'func replaceChannelAsset(ctx context.Context, tx *sql.Tx, refs, old, new string) error {\n', 'func replaceChannelAsset(ctx context.Context, tx *sql.Tx, refs, old, new string, facts *assetFacts) error {\n'),
     (REPLACE, '\t\tif rawPins := channel["pins"]; len(rawPins) > 0 {\n', '\t\tif blocks := channel["blocks"]; len(blocks) > 0 {\n\t\t\tnext, err := replaceBlockOpenings(blocks, old, new, facts)\n\t\t\tif err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n\t\t\tchannel["blocks"] = next\n\t\t}\n\t\tif rawPins := channel["pins"]; len(rawPins) > 0 {\n'),
+    # A WebM video with transparency keeps it when it is cut in the Library.
+    (SHELF, '\tif a.Kind == "audio" {\n\t\text = ".m4a"\n\t}\n', '\tdecoder := clearVideoDecoder(source)\n\tif a.Kind == "audio" {\n\t\text = ".m4a"\n\t} else if decoder != nil {\n\t\text = ".webm"\n\t}\n'),
+    (SHELF, '\targs := []string{"-nostdin", "-y", "-loglevel", "error", "-protocol_whitelist", "file,pipe", "-i", source, "-ss", ', '\targs := []string{"-nostdin", "-y", "-loglevel", "error", "-protocol_whitelist", "file,pipe"}\n\tif a.Kind == "video" {\n\t\targs = append(args, decoder...)\n\t}\n\targs = append(args, "-i", source, "-ss", '),
+    (SHELF, 'fmt.Sprint(p.End - p.Start), "-threads", "1"}\n\tif a.Kind == "audio" {\n\t\targs = append(args, "-vn", "-c:a", "aac")\n\t} else {\n', 'fmt.Sprint(p.End-p.Start), "-threads", "1")\n\tif a.Kind == "audio" {\n\t\targs = append(args, "-vn", "-c:a", "aac")\n\t} else if decoder != nil {\n\t\targs = append(args, clearVideoEncoder...)\n\t} else {\n'),
     (SHELF, 'replaceChannelAsset(ctx, tx, channels, old.Digest, asset.Digest)', 'replaceChannelAsset(ctx, tx, channels, old.Digest, asset.Digest, facts)'),
     (BLOCKS, '  watched?: "" | "watched" | "unwatched";\n};\nexport type Pin = {\n', '  watched?: "" | "watched" | "unwatched";\n  /** The Library video that airs when the block starts. The server fills in its length. */\n  opening?: { digest: string; durationMs?: number };\n};\nexport type Pin = {\n'),
     (MODEL, 'export type OnAirAsset = {\n', 'export type OnAirAsset = {\n  durationMs?: number;\n'),
@@ -1586,6 +1591,8 @@ COPIES = [
     ("admin/stremio_narrator_test.go", "internal/admin/stremio_narrator_test.go"),
     ("onair/narration.go", "internal/onair/narration.go"),
     ("onair/scene_clock.go", "internal/onair/scene_clock.go"),
+    ("onair/clear_video.go", "internal/onair/clear_video.go"),
+    ("onair/stremio_clear_video_test.go", "internal/onair/stremio_clear_video_test.go"),
     ("onair/stremio_scene_clock_test.go", "internal/onair/stremio_scene_clock_test.go"),
     ("onair/narrator.go", "internal/onair/narrator.go"),
     ("onair/narrator_routes.go", "internal/onair/narrator_routes.go"),
