@@ -303,6 +303,7 @@ func (s *Service) OpenMoment(
 	if err != nil || m == nil {
 		return m, mode, err
 	}
+	m.timeline = s.timelineOf(r)
 	if said := s.speechesFor(r); len(said) > 0 {
 		var lines []voiceLine
 		for _, sp := range said {
@@ -320,10 +321,10 @@ func (s *Service) OpenMoment(
 
 // ReadFrame returns the next picture and its sound, with the voice mixed in.
 func (m *MomentStream) ReadFrame(video []byte) ([]byte, error) {
+	m.replay()
 	tick := m.tick
 	audio, err := m.readFrame(video)
-	// A title held still while the programme opens may last any time.
-	if err != nil || m.voice == nil || m.settledTitle {
+	if err != nil || m.silent() {
 		return audio, err
 	}
 	if audio == nil {

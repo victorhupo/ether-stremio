@@ -69,6 +69,8 @@ Um texto ou outra camada com "Mesclagem" se mistura com o programa, na Tarja inf
 
 Nos vínculos de dados há também o programa depois do próximo: título, horário, pôster e fundo (`later.title`, `later.time`, `later.poster`, `later.backdrop`). Assim dá para montar um cartão "agora, a seguir, mais tarde".
 
+Ao abrir um canal, o Ether mostra a cena "A seguir" enquanto o programa carrega, com os textos parados num instante só. Aqui, uma cena com vídeo ou narração segue a própria linha do tempo também nessa hora, e recomeça se a espera durar mais que ela. As outras continuam com o título parado.
+
 Uma fonte enviada por você aparece nos textos do editor; no Ether original, a tela mostrava Noto Sans no lugar dela. No canal, se faltar uma letra na fonte, só essa letra usa Noto Sans, e não o texto inteiro.
 
 No editor, os textos são blocos: as alças mudam o tamanho do bloco, e a letra aumenta ou diminui para caber nele em uma linha, seja qual for o título. A altura do bloco é o maior tamanho da letra. Para um texto longo, ligue "Quebrar linha": o bloco usa até três linhas quando a letra fica maior assim, e "Linhas máx." muda esse limite. No Ether original, as alças esticam o texto do momento, e um título maior passa do limite. Um texto antigo vira bloco quando você puxa uma alça, muda a largura ou a altura, ou escolhe "Bloco de texto" em "Ajuste". O Ether original não abre um estilo que tenha blocos.
